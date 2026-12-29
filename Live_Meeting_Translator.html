@@ -39,8 +39,12 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-v
 #go{font-size:17px;font-weight:650;min-height:48px;min-width:150px;padding:8px 22px;border-radius:10px;background:var(--main);color:var(--onmain);border-color:var(--main);display:inline-flex;align-items:center;justify-content:center;gap:10px}
 #go:hover:enabled{filter:brightness(1.08)}
 [data-mode=ready] #go::before{content:"";width:12px;height:14px;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
-[data-mode=run] #go{background:var(--stop);border-color:var(--stop)}
-[data-mode=run] #go::before{content:"";width:12px;height:12px;border-radius:2px;background:currentColor}
+[data-mode=run] #go,[data-mode=pause] #go{background:var(--stop);border-color:var(--stop)}
+[data-mode=run] #go::before,[data-mode=pause] #go::before{content:"";width:12px;height:12px;border-radius:2px;background:currentColor}
+#hold{font-size:16px;font-weight:600;min-height:48px;min-width:128px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;gap:9px}
+#hold::before{content:"";width:4px;height:13px;border:solid currentColor;border-width:0 4px}
+[data-mode=pause] #hold{background:var(--main);color:var(--onmain);border-color:var(--main)}
+[data-mode=pause] #hold::before{width:12px;border:0;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
 .status{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px;color:var(--sub);min-height:36px}
 #st{flex:1 1 240px}
 #bars{display:flex;gap:3px;align-items:center;height:32px}
@@ -84,6 +88,7 @@ body.pip .row{display:block;padding:4px 0}
 body.pip .row:not(.live,:nth-last-child(2)) .ja{color:var(--sub);font-weight:400}
 body.pip .live{padding:8px 12px}
 body.pip .time{display:none}
+.badge{position:fixed;top:6px;right:8px;font-size:12px;font-weight:600;padding:2px 10px;border-radius:99px;background:var(--main);color:var(--onmain)}
 body.only .en{display:none}
 /* コンパクトモード（小窓だけ）：いまの発言、なければ直前の発言の訳だけを出す。長いときは末尾を、行の途中で切らずに見せる */
 body.slim{display:grid;align-content:center}
@@ -107,6 +112,7 @@ body.slim .row{padding:0;margin:0;background:none}
       <label><span data-t="srcLabel">Meeting language</span> <select id="src"></select></label>
       <button id="swap" data-a="swap" aria-label="Swap languages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg></button>
       <label><span data-t="dstLabel">Translate to</span> <select id="dst"></select></label>
+      <button id="hold" hidden></button>
       <button id="go" disabled>Checking…</button>
     </div>
     <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span></div>
@@ -133,7 +139,7 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const rows = [];            // 確定した発言 {t: 時刻, en: 原文, ja: 訳文, tr: 使う翻訳機, langs: [原文の言語, 訳文の言語]}（en・ja は名前だけで、言語は選んだもの）
 let live = {en: '', ja: '', tr: null, langs: [src, dst]}; // 話している途中の発言
 let session = null, translator = null, pipWin = null;
-let mode = 'check';         // check | prepare | ready | busy | run | ng
+let mode = 'check';         // check | prepare | ready | busy | run | pause | ng
 let local = {opt: null}, need = null; // need: ダウンロードが要るもの（look() の結果）
 
 /* ---------- 画面の文言（英語・日本語） ---------- */
@@ -145,7 +151,8 @@ const TX = {
     steps: ['Share the sound', 'Press Start, choose "Entire screen", and turn on "Also share system audio".', 'Pop out the captions', 'The small window stays on top of Teams during the meeting.', 'Follow along', 'Colored text is still being spoken. It is finalized when the speaker pauses.'],
     terms: 'Frequent terms and names (in the meeting language, separated by commas). They help speech recognition. Applied from the next start. Not saved on this PC, so they are gone when you close the page.',
     pipOpen: 'Pop out captions', pipClose: 'Close pop-out', pipTitle: 'Captions', pipFail: e => `Could not open the pop-out: ${e}`,
-    go: {check: 'Checking…', prepare: 'Set up (first time only)', ready: 'Start', busy: 'Please wait…', run: 'Stop', ng: 'Not available'},
+    go: {check: 'Checking…', prepare: 'Set up (first time only)', ready: 'Start', busy: 'Please wait…', run: 'Stop', pause: 'Stop', ng: 'Not available'}, hold: 'Pause', resume: 'Resume', badge: 'Paused',
+    paused: 'Paused. Nothing is being transcribed. The share is still active.',
     noBrowser: 'This browser is not supported. Open this page in the latest Google Chrome on a PC.',
     noTr: (a, b) => `Translation from ${a} to ${b} is not available in this browser. Update Chrome. It may also be blocked by your company's settings.`,
     noSr: a => `On-device speech recognition for ${a} is not available on this PC. Update Chrome or choose another language.`,
@@ -173,7 +180,8 @@ const TX = {
     steps: ['音を共有する', '「開始」を押し、「画面全体」を選んで「システム音声も共有」をオンにします。', '字幕を小窓で出す', '小窓は Teams の上に出たままになります。', '読みながら聞く', '色付きの文字は話している途中です。話が区切れると確定します。'],
     terms: 'よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効。PC には保存しないので、閉じると消えます',
     pipOpen: '字幕を小窓で出す', pipClose: '小窓を閉じる', pipTitle: '字幕', pipFail: e => `小窓を開けませんでした：${e}`,
-    go: {check: '確認中…', prepare: '準備する（初回のみ）', ready: '開始', busy: '準備中…', run: '停止', ng: '使えません'},
+    go: {check: '確認中…', prepare: '準備する（初回のみ）', ready: '開始', busy: '準備中…', run: '停止', pause: '停止', ng: '使えません'}, hold: '一時停止', resume: '再開', badge: '一時停止中',
+    paused: '一時停止中です。いまの発言は文字にしていません。共有は続いています。',
     noBrowser: 'このブラウザでは動きません。PC 版の最新の Google Chrome で開いてください。',
     noTr: (a, b) => `このブラウザでは${a}→${b}の翻訳が使えません。Chrome を最新にしてください。会社の設定で止められている場合もあります。`,
     noSr: a => `この PC では、PC 内で行う${a}の音声認識が使えません。Chrome を最新にするか、別の言語を選んでください。`,
@@ -215,8 +223,15 @@ function setMode(m, ...status) {
   $('go').disabled = m === 'check' || m === 'busy' || m === 'ng';
   $('lv').hidden = m !== 'run';
   document.body.dataset.mode = m;
+  showHold();
   lockLangs(m === 'check' || m === 'busy');
   setSt(...status);
+}
+function showHold() { // 一時停止・再開のボタンと、小窓の「一時停止中」
+  $('hold').hidden = mode !== 'run' && mode !== 'pause';
+  $('hold').textContent = t(mode === 'pause' ? 'resume' : 'hold');
+  const b = pipWin?.document.querySelector('.badge');
+  if (b) { b.hidden = mode !== 'pause'; b.textContent = t('badge'); }
 }
 function lockLangs(on) { for (const id of ['src', 'dst', 'swap']) $(id).disabled = on; }
 function setUi(k) {
@@ -228,7 +243,7 @@ function setUi(k) {
   $('ui').textContent = t('other'); $('ui').lang = k === 'en' ? 'ja' : 'en';
   $('pip').textContent = t(pipWin ? 'pipClose' : 'pipOpen');
   if (pipWin) { pipWin.document.title = t('pipTitle'); pipWin.document.documentElement.lang = k; }
-  $('go').textContent = TX[ui].go[mode];
+  $('go').textContent = TX[ui].go[mode]; showHold();
   setMsg(...msg); setSt(...st); render();
 }
 function applyFs() {
@@ -382,16 +397,28 @@ async function start() {
   if (!track) { drop(); setMode('ready'); setMsg('noAudio'); return; }
   try { await getTranslator(); } catch (e) { drop(); setMode('ready'); setMsg('trFail', e.message); return; }
 
-  const s = session = {track, drop, stopped: false, rec: null, phrases: true, fails: 0, close() {}};
+  const s = session = {track, drop, stopped: false, paused: false, idle: false, rec: null, phrases: true, fails: 0, close() {}};
   for (const t of stream.getTracks()) t.addEventListener('ended', () => stop(s));
   resetLive();
   showRun();
   watchLevel(s, stream);
   listen(s);
 }
-function showRun() { setMode('run', 'running', L(src), L(dst)); }
+function showRun() { if (session.paused) setMode('pause', 'paused'); else setMode('run', 'running', L(src), L(dst)); }
+// 一時停止：共有は保ち、音声認識だけを止める。言いかけは確定させてから止まる。
+// idle は、音声認識が止まりきった印。止まりきる前に再開したら、onend がそのままつなぎ直す
+function pause(s) {
+  s.paused = true; showRun();
+  try { s.rec.stop(); } catch {}
+}
+function resume(s) {
+  s.paused = false; showRun();
+  if (s.idle) { s.idle = false; s.track.enabled = true; listen(s); }
+}
+function rest(s) { s.idle = true; s.track.enabled = false; } // 止まっている間は、音も受け取らない
 function listen(s) {
   if (s.stopped) return;
+  if (s.paused) return rest(s);
   const r = s.rec = new SR();
   r.lang = local.opt.langs[0]; r.continuous = true; r.interimResults = true;
   r.processLocally = true; // 必ず PC の中で認識する。外すと音声が外部に送られることがある
@@ -420,6 +447,7 @@ function listen(s) {
     else if (session === s) resetLive();
     if (s.stopped) return;
     if (fatal) { stop(s); setMsg('srStop', fatal); return; }
+    if (s.paused) return rest(s);
     setTimeout(() => listen(s), wait);
   };
   try { r.start(s.track); } catch (e) { stop(s); setMsg('srStartFail', e.message); }
@@ -444,6 +472,7 @@ function watchLevel(s, stream) {
   ac.resume();
   let heard = Date.now(), warned = false;
   const id = setInterval(() => {
+    if (s.paused) { heard = Date.now(); if (warned) { warned = false; setMsg(); } pushLevel(0); return; }
     an.getFloatTimeDomainData(buf);
     const rms = Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length);
     $('lv').value = Math.min(1, Math.sqrt(rms) * 1.6);
@@ -475,11 +504,13 @@ async function changeLang(e) {
   if (x.ng || x.need) { stop(s); return check(); }
   local = x.local; s.phrases = true;
   showRun();
-  try { s.rec.abort(); } catch {} // onend で、新しい言語でつなぎ直す
+  if (s.idle) resetLive(); // 一時停止中：再開したときに新しい言語で始まる
+  else try { s.rec.abort(); } catch {} // onend で、新しい言語でつなぎ直す
 }
 
 /* ---------- ボタン ---------- */
-$('go').onclick = () => mode === 'run' ? stop(session) : mode === 'prepare' ? prepare() : start();
+$('go').onclick = () => mode === 'run' || mode === 'pause' ? stop(session) : mode === 'prepare' ? prepare() : start();
+$('hold').onclick = () => session?.paused ? resume(session) : pause(session);
 for (const id of ['src', 'dst']) for (const k in LANGS) $(id).add(new Option('', k));
 if (LANGS[store.get('src')] && LANGS[store.get('dst')] && store.get('src') !== store.get('dst')) { src = store.get('src'); dst = store.get('dst'); }
 $('src').value = src; $('dst').value = dst;
@@ -519,6 +550,7 @@ async function openPip() {
   d.title = t('pipTitle'); d.documentElement.lang = ui; d.documentElement.translate = false; d.head.append(d.importNode($('css'), true));
   d.body.className = 'pip';
   const root = d.createElement('div'); root.className = 'log'; d.body.append(root);
+  const badge = d.createElement('div'); badge.className = 'badge'; d.body.append(badge); showHold();
   const v = {root, els: [], live: null};
   views.push(v); applyFs(); applyOnly(); render(); root.scrollTop = root.scrollHeight;
   $('pip').textContent = t('pipClose');

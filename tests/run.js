@@ -143,6 +143,23 @@ const cases = {
     await p.click('#slim'); assert.equal((await shown()).length, 8);
     await p.click('#slim'); p.on('dialog', x => x.accept()); await p.click('#go'); await reopen(p, () => document.getElementById('slim').ariaPressed === 'true');
   }],
+  async '一時停止と再開'(p) {
+    const mode = m => p.waitForFunction(m => document.body.dataset.mode === m, m), n = () => p.evaluate(() => T.recs.length);
+    assert.ok(await p.isHidden('#hold')); await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window);
+    const badge = () => p.evaluate(() => { const b = documentPictureInPicture.window.document.querySelector('.badge'); return b.getClientRects().length ? b.textContent : ''; });
+    assert.equal(await badge(), '');
+    await p.evaluate(() => T.recs[0].emit([['half', false]])); await p.click('#hold'); await mode('pause');
+    await p.waitForFunction(() => session.idle); assert.equal(await p.textContent('#hold'), '再開'); assert.equal(await badge(), '一時停止中');
+    await p.waitForFunction(() => rows[0]?.ja === 'JA:half'); // 言いかけは残る
+    await p.waitForTimeout(400); assert.equal(await n(), 1); assert.deepEqual(await p.evaluate(() => [T.recs[0].track.readyState, T.recs[0].track.enabled]), ['live', false]);
+    await p.click('#hold'); await mode('run'); assert.equal(await n(), 2); assert.deepEqual(await p.evaluate(() => [T.recs[1].track === T.recs[0].track, T.recs[1].track.enabled]), [true, true]); assert.equal(await badge(), '');
+    await p.evaluate(() => { document.getElementById('hold').click(); document.getElementById('hold').click(); }); // すぐ押し直しても、二重に始まらない
+    await p.waitForTimeout(400); assert.equal(await n(), 3); await mode('run');
+    await p.click('#hold'); await p.waitForFunction(() => session.idle); await p.selectOption('#src', 'fr'); await p.waitForFunction(() => !document.getElementById('src').disabled); // 一時停止中の言語の切り替え
+    assert.equal(await n(), 3); await mode('pause'); await p.click('#hold'); assert.equal(await p.evaluate(() => T.recs[3].lang), 'fr-FR');
+    await p.evaluate(() => T.recs[3].emit([['oui', true]])); await p.waitForFunction(() => rows.at(-1).ja === 'fr>ja:oui');
+    await p.click('#hold'); await p.waitForFunction(() => session.idle); await p.click('#go'); await mode('ready'); assert.ok(await p.isHidden('#hold')); assert.equal(await badge(), ''); assert.equal(await p.evaluate(() => T.recs[0].track.readyState), 'ended');
+  },
   async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input, [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);
     assert.deepEqual(await p.evaluate(() => [document.documentElement.translate, document.querySelector('meta[name=google]').content]), [false, 'notranslate']);

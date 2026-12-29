@@ -31,6 +31,8 @@ Press "Translation only" to hide the original text, in the small window too. The
 
 Press "Compact mode" to shrink the small window to a thin strip that shows only the translation of the current utterance (or the last one). Use it when you do not want to cover Teams. Chrome does not allow the small window to be transparent.
 
+Press "Pause" to stop the captions while keeping the screen share. What is said while paused is not transcribed and cannot be recovered. Press "Resume" to continue.
+
 You can switch languages during a meeting. If the new language is already set up, you do not need to share again.
 Languages are not detected automatically, so switch by hand in mixed-language meetings.
 
