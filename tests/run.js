@@ -5,13 +5,13 @@ const url = 'file://' + path.resolve(__dirname, '../index.html');
 const mock = o => {
   const T = window.T = {recs: [], tr: [], sr: o.sr || 'available', installed: 0};
   window.SpeechRecognition = window.webkitSpeechRecognition = class {
-    static async available(x) { if (x.quality && o.noQuality) return 'unavailable'; return T.sr; }
+    static async available(x) { if (x.quality && o.noQuality || x.langs[0] === o.noLang) return 'unavailable'; return T.sr; }
     static async install() { T.installed++; T.sr = 'available'; return true; }
     constructor() { T.recs.push(this); }
-    start(t) { this.track = t; } stop() { setTimeout(() => this.onend()); }
+    start(t) { this.track = t; } stop() { setTimeout(() => this.onend()); } abort() { this.stop(); }
     emit(list, idx = 0) { this.onresult({resultIndex: idx, results: list.map(([t, f]) => Object.assign([{transcript: t}], {isFinal: f}))}); }
   };
-  window.Translator = {availability: async () => o.tr || 'available', create: async () => { o.tr = 'available'; return {translate: async s => { T.tr.push(s); await new Promise(r => setTimeout(r, s.startsWith('slow') ? 150 : 5)); return 'JA:' + s; }}; }};
+  window.Translator = {availability: async x => x.sourceLanguage === o.dlLang ? 'downloadable' : o.tr || 'available', create: async x => { o.tr = 'available'; const tag = x.sourceLanguage + x.targetLanguage === 'enja' ? 'JA:' : x.sourceLanguage + '>' + x.targetLanguage + ':'; return {translate: async s => { T.tr.push(s); await new Promise(r => setTimeout(r, s.startsWith('slow') ? 150 : 5)); return tag + s; }}; }};
   if (!o.realCapture) navigator.mediaDevices.getDisplayMedia = async () => {
     if (o.deny) throw new DOMException('x', 'NotAllowedError');
     if (o.noAudio) return new MediaStream();
@@ -55,6 +55,30 @@ const cases = {
     await p.evaluate(() => { T.recs[0].onerror({error: 'service-not-allowed'}); T.recs[0].onend(); });
     assert.match(await p.textContent('#msg'), /service-not-allowed/); assert.equal(await p.textContent('#go'), '開始');
   },
+  async '会議中の言語の切り替え'(p) {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    await p.evaluate(() => T.recs[0].emit([['slow done', true], ['half', false]]));
+    await p.selectOption('#src', 'fr'); await p.waitForFunction(() => T.recs[1]?.track);
+    assert.deepEqual(await p.evaluate(() => [T.recs[1].lang, T.recs[1].track === T.recs[0].track, T.recs[1].track.readyState]), ['fr-FR', true, 'live']);
+    await p.evaluate(() => T.recs[1].emit([['bonjour', true]]));
+    await p.waitForFunction(() => [...document.querySelectorAll('.row:not(.live) .ja')].map(x => x.textContent).join() === 'JA:slow done,JA:half,fr>ja:bonjour');
+    assert.match(await p.textContent('#st'), /フランス語→日本語/);
+  },
+  async '言語の選択（入れ替え・記憶）'(p) {
+    await p.selectOption('#src', 'vi'); await p.waitForSelector('#go:enabled');
+    await p.selectOption('#dst', 'vi'); await p.waitForSelector('#go:enabled');
+    assert.deepEqual([await p.inputValue('#src'), await p.inputValue('#dst')], ['ja', 'vi']);
+    await p.reload(); await p.waitForSelector('#go:enabled');
+    assert.deepEqual([await p.inputValue('#src'), await p.inputValue('#dst')], ['ja', 'vi']);
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); assert.equal(await p.evaluate(() => T.recs[0].lang), 'ja-JP');
+  },
+  '使えない言語・未準備の言語へ会議中に切り替え': [{noLang: 'vi-VN', dlLang: 'fr'}, async p => {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    await p.selectOption('#src', 'vi'); await p.waitForSelector('#msg:visible'); assert.match(await p.textContent('#msg'), /ベトナム語の音声認識が使えません/);
+    assert.equal(await p.evaluate(() => T.recs[0].track.readyState), 'ended');
+    await p.selectOption('#src', 'fr'); await p.waitForFunction(() => /準備する/.test(document.getElementById('go').textContent));
+    await p.selectOption('#src', 'en'); await p.waitForFunction(() => document.getElementById('go').textContent === '開始');
+  }],
   '初回の準備': [{sr: 'downloadable', tr: 'downloadable'}, async p => {
     assert.match(await p.textContent('#go'), /準備する/); await p.click('#go');
     await p.waitForFunction(() => document.getElementById('go').textContent === '開始'); assert.equal(await p.evaluate(() => T.installed), 1);

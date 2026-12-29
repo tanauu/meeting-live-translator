@@ -14,11 +14,12 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:"Yu Gothic UI","H
 h1{font-size:18px;margin:0 auto 0 0}
 button,select{font:inherit;font-size:14px;padding:7px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);cursor:pointer}
 button.main{background:var(--main);color:var(--onmain);border-color:var(--main);font-weight:600}
-button:disabled{opacity:.5;cursor:default}
-button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--main);outline-offset:2px}
+button:disabled,select:disabled{opacity:.5;cursor:default}
+button:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--main);outline-offset:2px}
 .status{font-size:14px;color:var(--sub);display:flex;gap:10px;align-items:center;min-height:24px}
 meter{width:110px}
 #msg{white-space:pre-line;font-size:14px;color:var(--warn);border:1px solid currentColor;border-radius:6px;padding:8px 12px}
+.langs{font-size:14px;color:var(--sub)}
 .settings{font-size:14px;color:var(--sub)}
 .settings label{display:block;margin-top:8px}
 textarea{display:block;width:100%;font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px}
@@ -37,7 +38,7 @@ body.pip .time{display:none}
 <body>
 <main class="app">
   <div class="bar">
-    <h1>会議リアルタイム翻訳（英 → 日）</h1>
+    <h1>会議リアルタイム翻訳</h1>
     <button id="go" class="main" disabled>確認中…</button>
     <button id="pip">字幕を小窓で出す</button>
     <button id="minus" aria-label="文字を小さく">A−</button>
@@ -45,11 +46,16 @@ body.pip .time{display:none}
     <button id="save" disabled>保存</button>
     <button id="clear" disabled>消去</button>
   </div>
+  <div class="bar langs">
+    <label>会議の言語 <select id="src"></select></label>
+    <span aria-hidden="true">→</span>
+    <label>翻訳先 <select id="dst"></select></label>
+  </div>
   <div class="status"><span id="st" role="status"></span><meter id="lv" min="0" max="1" aria-label="音量" hidden></meter></div>
   <div id="msg" role="alert" hidden></div>
   <details class="settings">
     <summary>設定</summary>
-    <label>よく出る用語・人名（英語、カンマ区切り）。聞き取りのヒントになります。次の開始から有効
+    <label>よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効
       <textarea id="terms" rows="2" placeholder="例: AUTOSAR, ECU, diagnostic session, Schmidt"></textarea></label>
     <label><input type="checkbox" id="cloud"> この PC で音声認識が使えないとき、クラウドの音声認識を使う（<b>会議の音声がブラウザの提供元に送信されます</b>）</label>
   </details>
@@ -58,10 +64,12 @@ body.pip .time{display:none}
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const LANG = 'en-US', PAIR = {sourceLanguage: 'en', targetLanguage: 'ja'};
+const LANGS = {en: ['英語', 'en-US'], fr: ['フランス語', 'fr-FR'], vi: ['ベトナム語', 'vi-VN'], ja: ['日本語', 'ja-JP']}; // [表示名, 音声認識の言語]
+let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
+const langName = k => LANGS[k][0], pair = () => ({sourceLanguage: src, targetLanguage: dst});
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const rows = [];            // 確定した発言 {t, en, ja}
-let live = {en: '', ja: ''}; // 話している途中の発言
+const rows = [];            // 確定した発言 {t: 時刻, en: 原文, ja: 訳文, tr: 使う翻訳機}（en・ja は名前だけで、言語は選んだもの）
+let live = {en: '', ja: '', tr: null}; // 話している途中の発言
 let session = null, translator = null, pipWin = null;
 let mode = 'check';         // check | prepare | ready | busy | run | ng
 let local = {ok: false, opt: null};
@@ -77,6 +85,7 @@ function setMode(m, status) {
   $('go').textContent = {check: '確認中…', prepare: '準備する（初回のみ）', ready: '開始', busy: '準備中…', run: '停止', ng: '使えません'}[m];
   $('go').disabled = m === 'check' || m === 'busy' || m === 'ng';
   $('lv').hidden = m !== 'run';
+  $('src').disabled = $('dst').disabled = m === 'check' || m === 'busy';
   if (status !== undefined) $('st').textContent = status;
 }
 function applyFs() {
@@ -114,11 +123,11 @@ async function pump() {
     for (;;) {
       if (queue.length) {
         const x = queue.shift();
-        try { x.ja = await translator.translate(x.en); } catch (e) { x.ja = '（翻訳できませんでした）'; console.error(e); }
+        try { x.ja = await x.tr.translate(x.en); } catch (e) { x.ja = '（翻訳できませんでした）'; console.error(e); }
       } else if (live.en && live.en !== liveDone) {
         const cur = live, en = live.en;
         liveDone = en;
-        try { const ja = await translator.translate(en); if (cur === live) live.ja = ja; } catch (e) { console.error(e); }
+        try { const ja = await cur.tr.translate(en); if (cur === live) live.ja = ja; } catch (e) { console.error(e); }
       } else break;
       render();
     }
@@ -127,18 +136,18 @@ async function pump() {
 function commit(en) {
   en = en.trim();
   if (!en) return;
-  const x = {t: new Date().toLocaleTimeString('ja-JP'), en, ja: '…'};
+  const x = {t: new Date().toLocaleTimeString('ja-JP'), en, ja: '…', tr: live.tr};
   rows.push(x); queue.push(x);
 }
-function resetLive() { live = {en: '', ja: ''}; liveDone = ''; }
+function resetLive() { live = {en: '', ja: '', tr: translator}; liveDone = ''; }
 
 /* ---------- 準備 ---------- */
-async function checkLocal() {
+async function checkLocal(k) {
   if (!SR?.available) return {state: 'unavailable', opt: null};
   let best = {state: 'unavailable', opt: null};
   const rank = ['unavailable', 'downloadable', 'downloading', 'available'];
   // 会議向けのモデルを優先し、なければ標準のモデルを使う
-  for (const opt of [{langs: [LANG], processLocally: true, quality: 'conversation'}, {langs: [LANG], processLocally: true}]) {
+  for (const opt of [{langs: [LANGS[k][1]], processLocally: true, quality: 'conversation'}, {langs: [LANGS[k][1]], processLocally: true}]) {
     try { const state = await SR.available(opt); if (rank.indexOf(state) > rank.indexOf(best.state)) best = {state, opt}; } catch (e) { console.warn(e); }
   }
   return best;
@@ -148,18 +157,25 @@ async function check() {
   if (!SR || !window.Translator || !navigator.mediaDevices?.getDisplayMedia) {
     setMode('ng'); setMsg('このブラウザでは動きません。PC 版の最新の Google Chrome で開いてください。'); return;
   }
-  const [t, s] = await Promise.all([Translator.availability(PAIR), checkLocal()]);
-  local = {ok: s.state === 'available', opt: s.opt};
-  if (t === 'unavailable') { setMode('ng'); setMsg('このブラウザでは英語→日本語の翻訳機能が使えません。Chrome を最新にしてください。会社の設定で止められている場合もあります。'); return; }
-  if (s.state === 'unavailable' && !$('cloud').checked) {
-    setMode('ng'); setMsg('この PC では、PC 内で行う英語の音声認識が使えません。Chrome を最新にしてください。\n音声の外部送信が許される会議なら、「設定」でクラウドの音声認識を有効にすると使えます。'); return;
-  }
+  const x = await look();
+  local = x.local;
+  if (x.ng) { setMode('ng'); setMsg(x.ng); return; }
   setMsg('');
-  if (t !== 'available' || (s.state !== 'available' && s.state !== 'unavailable')) setMode('prepare', '翻訳と音声認識のデータを、この PC にダウンロードします。');
+  if (x.need) setMode('prepare', `${langName(src)}→${langName(dst)}のデータを、この PC にダウンロードします。`);
   else setMode('ready', '準備できています。');
 }
+// 選んでいる言語が使えるかを調べる。ng: 使えない理由、need: ダウンロードが要る
+async function look() {
+  const [t, s] = await Promise.all([Translator.availability(pair()), checkLocal(src)]);
+  const x = {local: {ok: s.state === 'available', opt: s.opt}, ng: '', need: t !== 'available' || !['available', 'unavailable'].includes(s.state)};
+  if (t === 'unavailable') x.ng = `このブラウザでは${langName(src)}→${langName(dst)}の翻訳が使えません。Chrome を最新にしてください。会社の設定で止められている場合もあります。`;
+  else if (s.state === 'unavailable' && !$('cloud').checked) x.ng = `この PC では、PC 内で行う${langName(src)}の音声認識が使えません。Chrome を最新にしてください。\n音声の外部送信が許される会議なら、「設定」でクラウドの音声認識を有効にすると使えます。`;
+  return x;
+}
+const made = {}; // 作った翻訳機。言語を戻したときに使い回す
 async function getTranslator() {
-  translator ??= await Translator.create({...PAIR, monitor(m) { m.addEventListener('downloadprogress', e => { if (mode === 'busy') $('st').textContent = `翻訳データをダウンロード中… ${Math.round(e.loaded * 100)}%`; }); }});
+  const key = src + dst;
+  translator = made[key] ??= await Translator.create({...pair(), monitor(m) { m.addEventListener('downloadprogress', e => { if (mode === 'busy') $('st').textContent = `翻訳データをダウンロード中… ${Math.round(e.loaded * 100)}%`; }); }});
 }
 async function prepare() {
   setMode('busy', '翻訳データを準備中…'); setMsg('');
@@ -198,14 +214,16 @@ async function start() {
 
   const s = session = {track, drop, stopped: false, rec: null, phrases: true, fails: 0, close() {}};
   for (const t of stream.getTracks()) t.addEventListener('ended', () => stop(s));
-  setMode('run', local.ok ? '翻訳中（音声認識も翻訳もこの PC の中で実行）' : '翻訳中（音声認識はクラウド）');
+  resetLive();
+  showRun();
   watchLevel(s, stream);
   listen(s);
 }
+function showRun() { setMode('run', `${langName(src)}→${langName(dst)}に翻訳中（${local.ok ? '音声認識も翻訳もこの PC の中で実行' : '音声認識はクラウド'}）`); }
 function listen(s) {
   if (s.stopped) return;
   const r = s.rec = new SR();
-  r.lang = LANG; r.continuous = true; r.interimResults = true;
+  r.lang = LANGS[src][1]; r.continuous = true; r.interimResults = true;
   if (local.ok) {
     r.processLocally = true;
     if (local.opt.quality) r.quality = local.opt.quality;
@@ -231,6 +249,7 @@ function listen(s) {
   };
   r.onend = () => { // 音声認識は無音などで勝手に終わるので、つなぎ直す
     if (live.en && (session === s || !session)) { commit(live.en); resetLive(); render(); pump(); }
+    else if (session === s) resetLive();
     if (s.stopped) return;
     if (fatal) { stop(s); setMsg('音声認識が止まりました（' + fatal + '）。'); return; }
     setTimeout(() => listen(s), wait);
@@ -263,9 +282,34 @@ function watchLevel(s, stream) {
   s.close = () => { clearInterval(id); ac.close(); if (warned) setMsg(''); };
 }
 
+/* ---------- 言語の切り替え ---------- */
+async function changeLang(e) {
+  const old = [src, dst];
+  src = $('src').value; dst = $('dst').value;
+  if (src === dst) { if (e.target === $('src')) dst = old[0]; else src = old[1]; } // 同じ言語になったら入れ替える
+  $('src').value = src; $('dst').value = dst;
+  store.set('src', src); store.set('dst', dst);
+  const s = session;
+  if (!s) return check();
+  // 翻訳中：共有はそのままで、音声認識と翻訳だけを切り替える
+  $('src').disabled = $('dst').disabled = true;
+  let x;
+  try { x = await look(); if (!x.ng && !x.need) await getTranslator(); }
+  catch (err) { stop(s); setMsg('言語を切り替えられませんでした：' + err.message); return; }
+  if (s.stopped) return check();
+  if (x.ng || x.need) { stop(s); return check(); }
+  local = x.local; s.phrases = true;
+  showRun();
+  try { s.rec.abort(); } catch {} // onend で、新しい言語でつなぎ直す
+}
+
 /* ---------- ボタン ---------- */
 $('go').onclick = () => mode === 'run' ? stop(session) : mode === 'prepare' ? prepare() : start();
 $('cloud').onchange = () => { if (!local.ok && !$('cloud').checked) stop(session); if (mode === 'ng' || mode === 'ready' || mode === 'prepare') check(); };
+for (const id of ['src', 'dst']) for (const k in LANGS) $(id).add(new Option(langName(k), k));
+if (LANGS[store.get('src')] && LANGS[store.get('dst')] && store.get('src') !== store.get('dst')) { src = store.get('src'); dst = store.get('dst'); }
+$('src').value = src; $('dst').value = dst;
+$('src').onchange = $('dst').onchange = changeLang;
 $('terms').value = store.get('terms', '');
 $('terms').onchange = () => store.set('terms', $('terms').value);
 $('plus').onclick = () => { fs = Math.min(48, fs + 2); applyFs(); render(); };
