@@ -3,15 +3,18 @@
 const {chromium} = require('playwright'), path = require('path'), assert = require('assert'), fs = require('fs');
 const url = 'file://' + path.resolve(__dirname, '../index.html');
 const mock = o => {
+  // 本物と同じく、ダウンロードの開始にはクリックが要り、1 回のクリックで 1 つしか始められない
+  let click = false; addEventListener('click', () => { click = true; }, true);
+  const gesture = () => { if (!click) throw new DOMException('Requires handling a user gesture', 'NotAllowedError'); click = false; };
   const T = window.T = {recs: [], tr: [], sr: o.sr || 'available', installed: 0};
   window.SpeechRecognition = window.webkitSpeechRecognition = class {
     static async available(x) { if (x.quality && o.noQuality || [o.noLang].flat().includes(x.langs[0])) return 'unavailable'; return T.sr; }
-    static async install() { T.installed++; T.sr = 'available'; return true; }
+    static async install() { gesture(); T.installed++; T.sr = 'available'; return true; }
     constructor() { T.recs.push(this); }
     start(t) { this.track = t; } stop() { setTimeout(() => this.onend()); } abort() { this.stop(); }
     emit(list, idx = 0) { this.onresult({resultIndex: idx, results: list.map(([t, f]) => Object.assign([{transcript: t}], {isFinal: f}))}); }
   };
-  window.Translator = {availability: async x => x.sourceLanguage === o.dlLang ? 'downloadable' : o.tr || 'available', create: async x => { o.tr = 'available'; const tag = x.sourceLanguage + x.targetLanguage === 'enja' ? 'JA:' : x.sourceLanguage + '>' + x.targetLanguage + ':'; return {translate: async s => { T.tr.push(s); await new Promise(r => setTimeout(r, s.startsWith('slow') ? 150 : 5)); return tag + s; }}; }};
+  window.Translator = {availability: async x => x.sourceLanguage === o.dlLang ? 'downloadable' : o.tr || 'available', create: async x => { if (o.tr === 'downloadable') gesture(); o.tr = 'available'; const tag = x.sourceLanguage + x.targetLanguage === 'enja' ? 'JA:' : x.sourceLanguage + '>' + x.targetLanguage + ':'; return {translate: async s => { T.tr.push(s); await new Promise(r => setTimeout(r, s.startsWith('slow') ? 150 : 5)); return tag + s; }}; }};
   if (!o.realCapture) navigator.mediaDevices.getDisplayMedia = async () => {
     if (o.deny) throw new DOMException('x', 'NotAllowedError');
     if (o.noAudio) return new MediaStream();
@@ -87,7 +90,8 @@ const cases = {
   }],
   '初回の準備': [{sr: 'downloadable', tr: 'downloadable'}, async p => {
     assert.match(await p.textContent('#go'), /準備する/); await p.click('#go');
-    await p.waitForFunction(() => document.getElementById('go').textContent === '開始'); assert.equal(await p.evaluate(() => T.installed), 1);
+    await p.waitForFunction(() => /もう一度押して/.test(document.getElementById('st').textContent)); await p.click('#go');
+    await p.waitForFunction(() => document.getElementById('go').textContent === '開始'); assert.ok(await p.isHidden('#msg')); assert.equal(await p.evaluate(() => T.installed), 1);
   }],
   '会議向けモデルがなければ標準を使う': [{noQuality: true}, async p => {
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); assert.equal(await p.evaluate(() => T.recs[0].quality), undefined);

@@ -73,7 +73,7 @@ const rows = [];            // 確定した発言 {t: 時刻, en: 原文, ja: �
 let live = {en: '', ja: '', tr: null, langs: [src, dst]}; // 話している途中の発言
 let session = null, translator = null, pipWin = null;
 let mode = 'check';         // check | prepare | ready | busy | run | ng
-let local = {ok: false, opt: null};
+let local = {ok: false, opt: null}, need = null; // need: ダウンロードが要るもの（look() の結果）
 
 /* ---------- 表示 ---------- */
 const views = [{root: $('log'), els: [], live: null}];
@@ -161,16 +161,18 @@ async function check() {
     setMode('ng'); setMsg('このブラウザでは動きません。PC 版の最新の Google Chrome で開いてください。'); return;
   }
   const x = await look();
-  local = x.local;
+  local = x.local; need = x;
   if (x.ng) { setMode('ng'); setMsg(x.ng); return; }
   setMsg('');
-  if (x.need) setMode('prepare', `${langName(src)}→${langName(dst)}のデータを、この PC にダウンロードします。`);
+  if (x.need) setMode('prepare', x.needTr && x.needSr ? `${langName(src)}→${langName(dst)}の翻訳データと音声認識データを、この PC にダウンロードします（ボタンを 2 回押します）。`
+    : x.needTr ? `${langName(src)}→${langName(dst)}の翻訳データを、この PC にダウンロードします。` : `${langName(src)}の音声認識データを、この PC にダウンロードします。`);
   else setMode('ready', '準備できています。');
 }
 // 選んでいる言語が使えるかを調べる。ng: 使えない理由、need: ダウンロードが要る
 async function look() {
   const [t, s] = await Promise.all([Translator.availability(pair()), checkLocal(src)]);
-  const x = {local: {ok: s.state === 'available', opt: s.opt}, ng: '', need: t !== 'available' || !['available', 'unavailable'].includes(s.state)};
+  const x = {local: {ok: s.state === 'available', opt: s.opt}, ng: '', needTr: t !== 'available' && !made[src + dst], needSr: !['available', 'unavailable'].includes(s.state)};
+  x.need = x.needTr || x.needSr;
   if (t === 'unavailable') x.ng = `このブラウザでは${langName(src)}→${langName(dst)}の翻訳が使えません。Chrome を最新にしてください。会社の設定で止められている場合もあります。`;
   else if (s.state === 'unavailable' && !$('cloud').checked) x.ng = `この PC では、PC 内で行う${langName(src)}の音声認識が使えません。Chrome を最新にしてください。\n音声の外部送信が許される会議なら、「設定」でクラウドの音声認識を有効にすると使えます。`;
   return x;
@@ -180,15 +182,16 @@ async function getTranslator() {
   const key = src + dst;
   translator = made[key] ??= await Translator.create({...pair(), monitor(m) { m.addEventListener('downloadprogress', e => { if (mode === 'busy') $('st').textContent = `翻訳データをダウンロード中… ${Math.round(e.loaded * 100)}%`; }); }});
 }
+// Chrome は 1 回のクリックで 1 つのダウンロードしか許可しないので、1 回に 1 つずつ進める。
+// クリックの直後（await の前）に呼ばないと許可されないため、何が要るかは check() で調べておく。
 async function prepare() {
-  setMode('busy', '翻訳データを準備中…'); setMsg('');
+  const tr = need.needTr;
+  setMode('busy', tr ? '翻訳データを準備中…' : '音声認識データをダウンロード中…（数分かかることがあります）'); setMsg('');
   try {
-    const t = getTranslator(); // クリック直後に呼ばないとダウンロードが許可されない
-    const s = local.opt && !local.ok ? SR.install(local.opt) : true;
-    await t;
-    $('st').textContent = '音声認識データをダウンロード中…（数分かかることがあります）';
-    if (!await s) throw new Error('音声認識データをダウンロードできませんでした');
+    if (tr) await getTranslator();
+    else if (!await SR.install(local.opt)) throw new Error('音声認識データをダウンロードできませんでした');
     await check();
+    if (mode === 'prepare') $('st').textContent = tr ? '翻訳データは準備できました。続けて音声認識データをダウンロードするので、もう一度押してください。' : '音声認識データの準備がまだ終わっていません。少し待ってから、もう一度押してください。';
   } catch (e) {
     console.error(e);
     setMode('prepare', ''); setMsg('準備に失敗しました：' + e.message + '\nネットワークとディスクの空き容量を確かめて、もう一度押してください。');
