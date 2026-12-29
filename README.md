@@ -4,12 +4,12 @@
 
 A single-file tool that turns the speech in Teams and other online meetings into live captions in another language.
 Meeting and target languages: English, French, Vietnamese, Chinese (Mandarin, Simplified) and Japanese (default: English → Japanese).
-It works with earphones on: it captures the sound your PC plays, not the microphone.
+It works with earphones on, because it captures the sound your PC plays.
 
 - No installation and no API key. Just open `Live_Meeting_Translator.html` in Chrome.
 - Speech recognition and translation both run **on your PC**, using features built into Chrome. Meeting audio and text are not sent out.
 - Captions can pop out into a small window that stays on top of Teams.
-- Your own voice is not translated, only what the other people say.
+- At first, only what the other people say is translated. Turn on your microphone to translate your own speech too.
 - The screen is in English or Japanese. Switch with the button at the top right.
 
 ![Main screen: Japanese speech with English captions](docs/main-en.png)
@@ -40,12 +40,26 @@ Chrome says that you are sharing your screen, but only this page receives it. Th
 | Button | What it does |
 |---|---|
 | Pause / Resume | Stops the captions while keeping the screen share. What is said while paused cannot be recovered. The small window has the same button at the top right |
+| My microphone | Translates your own speech too. See [Your microphone](#your-microphone) |
 | Translation only | Hides the original text, in the small window too. The saved text still contains both |
 | Compact mode | Shrinks the small window to a thin strip that shows only the translation of the current utterance (or the last one). Chrome does not allow the window to be transparent |
 | Save | Saves the original and translated text as a text file, after asking you to confirm |
 | Clear | Deletes all captions. Captions from the last meeting stay on screen, and go into the next saved file, until you press this or close the page |
 | A− / A+ | Changes the text size |
-| Settings | Frequent terms and names, joining split sentences, appearance (same as the PC, light or dark), and keyboard shortcuts |
+| Settings | Frequent terms and names, the language you speak, joining split sentences, appearance (same as the PC, light or dark), and keyboard shortcuts |
+
+### Your microphone
+
+Press "My microphone" to turn it on. Your speech is then translated too, shown with a "You" label, and included in the saved text.
+
+- **It is always off at first.** The tool does not remember that you turned it on, so it is off again each time you open the page.
+- **Your voice is captured even while you are muted in Teams.** Words you say to yourself, or people near you, may be captured too. Turn it off when you do not need it.
+- The microphone is open only while translation is running. Pausing, stopping or turning it off closes it. While it is on, the small window shows "Mic on".
+- The tool assumes that you speak the target language (such as Japanese) and translates it into the meeting language. If you speak the meeting language, change "I speak" under "Settings".
+- The first time, you need to allow the microphone and download the data for your language. You may have to press the button twice. Do this before the meeting.
+- Use earphones. With speakers, the microphone picks up the other people and their words may appear twice.
+- Two speech recognizers run at the same time, so the PC works harder. If your PC cannot do this, the microphone turns itself off and the meeting captions continue.
+- The translation is not sent or read aloud to the other people.
 
 ### Good to know
 
@@ -62,11 +76,12 @@ Chrome says that you are sharing your screen, but only this page receives it. Th
 | `W` | Open / close the small window |
 | `T` | Translation only |
 | `C` | Compact mode |
+| `M` | My microphone on / off |
 | `+` `-` | Text size |
 | `Ctrl` + `S` | Save (asks first) |
 | `?` | Show the list |
 
-They work while this page or the small window is selected. They do not work while you are using Teams, so click the small window first. `Ctrl` + `S`, `?` and "Start" are not available in the small window. "Clear" has no key, to avoid accidents. You can turn off the single-letter keys and `Shift` + `S` under "Settings".
+They work while this page or the small window is selected. They do not work while you are using Teams, so click the small window first. `Ctrl` + `S`, `?` and "Start" are not available in the small window, and `M` works there only after you have turned the microphone on once. "Clear" has no key, to avoid accidents. You can turn off the single-letter keys and `Shift` + `S` under "Settings".
 
 ### Updating
 
@@ -139,12 +154,15 @@ Chrome's own traffic, such as downloading models, is not covered by this display
 | "(could not be translated)" on a line | Only that line failed. Read the original text. If it keeps happening, reload the page (save first if you need the text) |
 | Names and technical terms are misheard | Add them under "Settings", in the meeting language |
 | Words from different people, or unrelated sentences, end up in one line | Turn off "Join split sentences" under "Settings" |
+| The microphone turned itself off | Read the reason on the page and press "My microphone" again. If it says that the PC cannot recognize both at the same time, the microphone cannot be used on that PC |
+| Other people's words also appear as "You" | The microphone is picking up your speakers. Use earphones |
 | Other sounds are translated too | All sound from the PC is captured. Stop videos and music, or open Teams in a Chrome tab and share only that tab |
 
 ## How meeting content is handled
 
+- The microphone is used only when you turn it on. Your voice is also recognized only on the PC, and no recording is kept.
 - What people say is kept in memory only while the page is open. It is not written to `Live_Meeting_Translator.html` or to Chrome's saved data.
-- The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the display settings (text size, translation only, compact mode, appearance, joining sentences and shortcuts on or off) are kept.
+- The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the display settings (the language you speak, text size, translation only, compact mode, appearance, joining sentences and shortcuts on or off) are kept.
 - The page is not allowed to connect to anything outside (Content-Security-Policy). This does not cover Chrome's own traffic, such as downloading the language data.
 - Speech recognition always runs on the PC. There is no option to use cloud speech recognition.
 - Spell check and writing suggestions are turned off in the terms box. With Chrome's enhanced spell check, typed text would be sent to Google.
