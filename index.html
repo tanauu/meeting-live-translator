@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会議リアルタイム翻訳</title>
+<style id="css">
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#14171c);--card:light-dark(#fff,#1e232b);--fg:light-dark(#1a1e25,#eef1f5);--sub:light-dark(#566070,#a3adbb);--line:light-dark(#d9dee6,#343c48);--main:light-dark(#0b5cad,#7db7f5);--onmain:light-dark(#fff,#10151c);--warn:light-dark(#8a4b00,#ffc47a);--fs:20px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"Yu Gothic UI","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;line-height:1.5}
+.app{height:100vh;display:flex;flex-direction:column;max-width:1000px;margin:auto;padding:12px 16px;gap:10px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+h1{font-size:18px;margin:0 auto 0 0}
+button,select{font:inherit;font-size:14px;padding:7px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);cursor:pointer}
+button.main{background:var(--main);color:var(--onmain);border-color:var(--main);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--main);outline-offset:2px}
+.status{font-size:14px;color:var(--sub);display:flex;gap:10px;align-items:center;min-height:24px}
+meter{width:110px}
+#msg{white-space:pre-line;font-size:14px;color:var(--warn);border:1px solid currentColor;border-radius:6px;padding:8px 12px}
+.settings{font-size:14px;color:var(--sub)}
+.settings label{display:block;margin-top:8px}
+textarea{display:block;width:100%;font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px}
+.log{flex:1;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;min-height:120px}
+.row{margin-bottom:.7em}
+.ja{font-size:var(--fs);font-weight:600;overflow-wrap:anywhere}
+.en{font-size:calc(var(--fs)*.7);color:var(--sub);overflow-wrap:anywhere}
+.time{font-size:12px;color:var(--sub)}
+.live .ja{color:var(--main)}
+.empty{color:var(--sub);font-size:14px}
+body.pip{height:100vh;overflow:hidden}
+body.pip .log{height:100vh;border:0;border-radius:0}
+body.pip .time{display:none}
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="bar">
+    <h1>会議リアルタイム翻訳（英 → 日）</h1>
+    <button id="go" class="main" disabled>確認中…</button>
+    <button id="pip">字幕を小窓で出す</button>
+    <button id="minus" aria-label="文字を小さく">A−</button>
+    <button id="plus" aria-label="文字を大きく">A＋</button>
+    <button id="save" disabled>保存</button>
+    <button id="clear" disabled>消去</button>
+  </div>
+  <div class="status"><span id="st" role="status"></span><meter id="lv" min="0" max="1" aria-label="音量" hidden></meter></div>
+  <div id="msg" role="alert" hidden></div>
+  <details class="settings">
+    <summary>設定</summary>
+    <label>よく出る用語・人名（英語、カンマ区切り）。聞き取りのヒントになります。次の開始から有効
+      <textarea id="terms" rows="2" placeholder="例: AUTOSAR, ECU, diagnostic session, Schmidt"></textarea></label>
+    <label><input type="checkbox" id="cloud"> この PC で音声認識が使えないとき、クラウドの音声認識を使う（<b>会議の音声がブラウザの提供元に送信されます</b>）</label>
+  </details>
+  <div class="log" id="log" tabindex="0" aria-label="翻訳結果"></div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const LANG = 'en-US', PAIR = {sourceLanguage: 'en', targetLanguage: 'ja'};
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const rows = [];            // 確定した発言 {t, en, ja}
+let live = {en: '', ja: ''}; // 話している途中の発言
+let session = null, translator = null, pipWin = null;
+let mode = 'check';         // check | prepare | ready | busy | run | ng
+let local = {ok: false, opt: null};
+
+/* ---------- 表示 ---------- */
+const views = [{root: $('log'), els: [], live: null}];
+const store = {get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }};
+let fs = Number(store.get('fs', 20)) || 20;
+
+function setMsg(t) { $('msg').textContent = t || ''; $('msg').hidden = !t; }
+function setMode(m, status) {
+  mode = m;
+  $('go').textContent = {check: '確認中…', prepare: '準備する（初回のみ）', ready: '開始', busy: '準備中…', run: '停止', ng: '使えません'}[m];
+  $('go').disabled = m === 'check' || m === 'busy' || m === 'ng';
+  $('lv').hidden = m !== 'run';
+  if (status !== undefined) $('st').textContent = status;
+}
+function applyFs() {
+  for (const d of [document, pipWin?.document]) d?.documentElement.style.setProperty('--fs', fs + 'px');
+  store.set('fs', fs);
+}
+function makeRow(root, cls) {
+  const d = root.ownerDocument, el = d.createElement('div'), o = {el};
+  el.className = cls;
+  for (const k of ['time', 'ja', 'en']) { o[k] = d.createElement('div'); o[k].className = k; el.append(o[k]); }
+  root.append(el);
+  return o;
+}
+function render() {
+  for (const v of views) {
+    const r = v.root, stick = r.scrollHeight - r.scrollTop - r.clientHeight < 60;
+    if (v.els.length > rows.length || !v.live) { r.replaceChildren(); v.els = []; v.live = makeRow(r, 'row live'); v.empty = r.ownerDocument.createElement('div'); v.empty.className = 'empty'; v.empty.textContent = 'ここに翻訳が出ます。'; r.prepend(v.empty); }
+    while (v.els.length < rows.length) { const o = makeRow(r, 'row'); o.time.textContent = rows[v.els.length].t; v.els.push(o); r.append(v.live.el); }
+    rows.forEach((x, i) => { if (v.els[i].ja.textContent !== x.ja) v.els[i].ja.textContent = x.ja; if (v.els[i].en.textContent !== x.en) v.els[i].en.textContent = x.en; });
+    v.live.ja.textContent = live.ja; v.live.en.textContent = live.en;
+    v.live.el.hidden = !live.en;
+    v.empty.hidden = !!(rows.length || live.en);
+    if (stick) r.scrollTop = r.scrollHeight; // 上に戻って読んでいる間は動かさない
+  }
+  $('save').disabled = $('clear').disabled = !rows.length;
+}
+
+/* ---------- 翻訳：確定した発言を順番に優先し、空いていれば途中の発言の最新だけを訳す ---------- */
+const queue = [];
+let working = false, liveDone = '';
+async function pump() {
+  if (working) return;
+  working = true;
+  try {
+    for (;;) {
+      if (queue.length) {
+        const x = queue.shift();
+        try { x.ja = await translator.translate(x.en); } catch (e) { x.ja = '（翻訳できませんでした）'; console.error(e); }
+      } else if (live.en && live.en !== liveDone) {
+        const cur = live, en = live.en;
+        liveDone = en;
+        try { const ja = await translator.translate(en); if (cur === live) live.ja = ja; } catch (e) { console.error(e); }
+      } else break;
+      render();
+    }
+  } finally { working = false; }
+}
+function commit(en) {
+  en = en.trim();
+  if (!en) return;
+  const x = {t: new Date().toLocaleTimeString('ja-JP'), en, ja: '…'};
+  rows.push(x); queue.push(x);
+}
+function resetLive() { live = {en: '', ja: ''}; liveDone = ''; }
+
+/* ---------- 準備 ---------- */
+async function checkLocal() {
+  if (!SR?.available) return {state: 'unavailable', opt: null};
+  let best = {state: 'unavailable', opt: null};
+  const rank = ['unavailable', 'downloadable', 'downloading', 'available'];
+  // 会議向けのモデルを優先し、なければ標準のモデルを使う
+  for (const opt of [{langs: [LANG], processLocally: true, quality: 'conversation'}, {langs: [LANG], processLocally: true}]) {
+    try { const state = await SR.available(opt); if (rank.indexOf(state) > rank.indexOf(best.state)) best = {state, opt}; } catch (e) { console.warn(e); }
+  }
+  return best;
+}
+async function check() {
+  setMode('check', '');
+  if (!SR || !window.Translator || !navigator.mediaDevices?.getDisplayMedia) {
+    setMode('ng'); setMsg('このブラウザでは動きません。PC 版の最新の Google Chrome で開いてください。'); return;
+  }
+  const [t, s] = await Promise.all([Translator.availability(PAIR), checkLocal()]);
+  local = {ok: s.state === 'available', opt: s.opt};
+  if (t === 'unavailable') { setMode('ng'); setMsg('このブラウザでは英語→日本語の翻訳機能が使えません。Chrome を最新にしてください。会社の設定で止められている場合もあります。'); return; }
+  if (s.state === 'unavailable' && !$('cloud').checked) {
+    setMode('ng'); setMsg('この PC では、PC 内で行う英語の音声認識が使えません。Chrome を最新にしてください。\n音声の外部送信が許される会議なら、「設定」でクラウドの音声認識を有効にすると使えます。'); return;
+  }
+  setMsg('');
+  if (t !== 'available' || (s.state !== 'available' && s.state !== 'unavailable')) setMode('prepare', '翻訳と音声認識のデータを、この PC にダウンロードします。');
+  else setMode('ready', '準備できています。');
+}
+async function getTranslator() {
+  translator ??= await Translator.create({...PAIR, monitor(m) { m.addEventListener('downloadprogress', e => { if (mode === 'busy') $('st').textContent = `翻訳データをダウンロード中… ${Math.round(e.loaded * 100)}%`; }); }});
+}
+async function prepare() {
+  setMode('busy', '翻訳データを準備中…'); setMsg('');
+  try {
+    const t = getTranslator(); // クリック直後に呼ばないとダウンロードが許可されない
+    const s = local.opt && !local.ok ? SR.install(local.opt) : true;
+    await t;
+    $('st').textContent = '音声認識データをダウンロード中…（数分かかることがあります）';
+    if (!await s) throw new Error('音声認識データをダウンロードできませんでした');
+    await check();
+  } catch (e) {
+    console.error(e);
+    setMode('prepare', ''); setMsg('準備に失敗しました：' + e.message + '\nネットワークとディスクの空き容量を確かめて、もう一度押してください。');
+  }
+}
+
+/* ---------- 開始・停止 ---------- */
+async function start() {
+  setMsg(''); setMode('busy', '共有する画面を選んでください。「音声も共有」をオンにします。');
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: {frameRate: 1}, // 映像は使わないが、指定しないと音声を取れない
+      audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false},
+      systemAudio: 'include', monitorTypeSurfaces: 'include'
+    });
+  } catch (e) {
+    setMode('ready', '');
+    setMsg(e.name === 'NotAllowedError' ? '画面の共有がキャンセルされたか、許可されていません。' : '音声を取り込めませんでした：' + e.message);
+    return;
+  }
+  const track = stream.getAudioTracks()[0];
+  const drop = () => stream.getTracks().forEach(t => t.stop());
+  if (!track) { drop(); setMode('ready', ''); setMsg('音声が共有されていません。もう一度「開始」を押し、「画面全体」を選んで「システム音声も共有」をオンにしてください。'); return; }
+  try { await getTranslator(); } catch (e) { drop(); setMode('ready', ''); setMsg('翻訳を始められませんでした：' + e.message); return; }
+
+  const s = session = {track, drop, stopped: false, rec: null, phrases: true, fails: 0, close() {}};
+  for (const t of stream.getTracks()) t.addEventListener('ended', () => stop(s));
+  setMode('run', local.ok ? '翻訳中（音声認識も翻訳もこの PC の中で実行）' : '翻訳中（音声認識はクラウド）');
+  watchLevel(s, stream);
+  listen(s);
+}
+function listen(s) {
+  if (s.stopped) return;
+  const r = s.rec = new SR();
+  r.lang = LANG; r.continuous = true; r.interimResults = true;
+  if (local.ok) {
+    r.processLocally = true;
+    if (local.opt.quality) r.quality = local.opt.quality;
+    const terms = $('terms').value.split(/[,、\n]/).map(x => x.trim()).filter(Boolean).slice(0, 100);
+    if (s.phrases && terms.length && window.SpeechRecognitionPhrase) try { r.phrases = terms.map(x => new SpeechRecognitionPhrase(x, 3)); } catch (e) { console.warn(e); }
+  }
+  let fatal = '', wait = 100;
+  r.onresult = e => {
+    let interim = '', fin = false;
+    s.fails = 0;
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) { commit(t); fin = true; } else interim += t;
+    }
+    if (fin) resetLive();
+    live.en = interim.trim();
+    render(); pump();
+  };
+  r.onerror = e => {
+    if (e.error === 'phrases-not-supported') s.phrases = false;
+    else if (['not-allowed', 'service-not-allowed', 'language-not-supported', 'audio-capture'].includes(e.error)) fatal = e.error;
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') { wait = Math.min(1000 * 2 ** s.fails++, 10000); if (s.fails > 5) fatal = e.error; }
+  };
+  r.onend = () => { // 音声認識は無音などで勝手に終わるので、つなぎ直す
+    if (live.en && (session === s || !session)) { commit(live.en); resetLive(); render(); pump(); }
+    if (s.stopped) return;
+    if (fatal) { stop(s); setMsg('音声認識が止まりました（' + fatal + '）。'); return; }
+    setTimeout(() => listen(s), wait);
+  };
+  try { r.start(s.track); } catch (e) { stop(s); setMsg('音声認識を始められませんでした：' + e.message); }
+}
+function stop(s) {
+  if (!s || s.stopped) return;
+  s.stopped = true;
+  try { s.rec?.stop(); } catch {}
+  s.close(); s.drop();
+  if (session === s) session = null;
+  setMode('ready', '停止しました。');
+}
+function watchLevel(s, stream) {
+  const ac = new AudioContext(), an = ac.createAnalyser(), buf = new Float32Array(an.fftSize);
+  ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(an);
+  ac.resume();
+  let heard = Date.now(), warned = false;
+  const id = setInterval(() => {
+    an.getFloatTimeDomainData(buf);
+    const rms = Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length);
+    $('lv').value = Math.min(1, Math.sqrt(rms) * 1.6);
+    if (rms > 1e-4) { heard = Date.now(); if (warned) { warned = false; setMsg(''); } }
+    else if (!warned && Date.now() - heard > 20000) {
+      warned = true;
+      setMsg('20 秒間、音が届いていません。誰も話していないだけなら問題ありません。\n話し声が聞こえているのにこの表示が出るときは、Windows の「サウンド」の出力先を、会議で使っているイヤホンに合わせてください。');
+    }
+  }, 200);
+  s.close = () => { clearInterval(id); ac.close(); if (warned) setMsg(''); };
+}
+
+/* ---------- ボタン ---------- */
+$('go').onclick = () => mode === 'run' ? stop(session) : mode === 'prepare' ? prepare() : start();
+$('cloud').onchange = () => { if (!local.ok && !$('cloud').checked) stop(session); if (mode === 'ng' || mode === 'ready' || mode === 'prepare') check(); };
+$('terms').value = store.get('terms', '');
+$('terms').onchange = () => store.set('terms', $('terms').value);
+$('plus').onclick = () => { fs = Math.min(48, fs + 2); applyFs(); render(); };
+$('minus').onclick = () => { fs = Math.max(12, fs - 2); applyFs(); render(); };
+$('clear').onclick = () => { if (confirm('表示中の翻訳をすべて消します。よろしいですか？')) { rows.length = queue.length = 0; render(); } };
+$('save').onclick = () => {
+  const a = document.createElement('a'), d = new Date(), p = n => String(n).padStart(2, '0');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(x => `[${x.t}]\r\n${x.ja}\r\n${x.en}\r\n`).join('\r\n')], {type: 'text/plain'}));
+  a.download = `meeting_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.txt`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('pip').hidden = !window.documentPictureInPicture;
+$('pip').onclick = async () => {
+  if (pipWin) { pipWin.close(); return; }
+  try { pipWin = await documentPictureInPicture.requestWindow({width: 640, height: 220}); } catch (e) { setMsg('小窓を開けませんでした：' + e.message); return; }
+  const d = pipWin.document;
+  d.title = '字幕'; d.documentElement.lang = 'ja'; d.head.append(d.importNode($('css'), true));
+  d.body.className = 'pip';
+  const root = d.createElement('div'); root.className = 'log'; d.body.append(root);
+  const v = {root, els: [], live: null};
+  views.push(v); applyFs(); render(); root.scrollTop = root.scrollHeight;
+  $('pip').textContent = '小窓を閉じる';
+  pipWin.addEventListener('pagehide', () => { views.splice(views.indexOf(v), 1); pipWin = null; $('pip').textContent = '字幕を小窓で出す'; });
+};
+addEventListener('beforeunload', e => { if (session || rows.length) e.preventDefault(); });
+
+applyFs(); render();
+check().catch(e => { setMode('ng'); setMsg('確認中にエラーが起きました：' + e.message); });
+</script>
+</body>
+</html>

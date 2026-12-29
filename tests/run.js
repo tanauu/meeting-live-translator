@@ -1,0 +1,102 @@
+// index.html を本物の Chromium で開いて動きを確かめる。
+// 音声認識と翻訳は偽物に差し替える（モデルのダウンロードが要るため）。認識や翻訳の品質は確かめていない。
+const {chromium} = require('playwright'), path = require('path'), assert = require('assert'), fs = require('fs');
+const url = 'file://' + path.resolve(__dirname, '../index.html');
+const mock = o => {
+  const T = window.T = {recs: [], tr: [], sr: o.sr || 'available', installed: 0};
+  window.SpeechRecognition = window.webkitSpeechRecognition = class {
+    static async available(x) { if (x.quality && o.noQuality) return 'unavailable'; return T.sr; }
+    static async install() { T.installed++; T.sr = 'available'; return true; }
+    constructor() { T.recs.push(this); }
+    start(t) { this.track = t; } stop() { setTimeout(() => this.onend()); }
+    emit(list, idx = 0) { this.onresult({resultIndex: idx, results: list.map(([t, f]) => Object.assign([{transcript: t}], {isFinal: f}))}); }
+  };
+  window.Translator = {availability: async () => o.tr || 'available', create: async () => { o.tr = 'available'; return {translate: async s => { T.tr.push(s); await new Promise(r => setTimeout(r, s.startsWith('slow') ? 150 : 5)); return 'JA:' + s; }}; }};
+  if (!o.realCapture) navigator.mediaDevices.getDisplayMedia = async () => {
+    if (o.deny) throw new DOMException('x', 'NotAllowedError');
+    if (o.noAudio) return new MediaStream();
+    const c = new AudioContext(), d = c.createMediaStreamDestination(), s = c.createOscillator(); s.connect(d); s.start(); return d.stream;
+  };
+};
+const cases = {
+  async '確定と途中の表示・順番'(p) {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    assert.deepEqual(await p.evaluate(() => [T.recs[0].processLocally, T.recs[0].quality, T.recs[0].track.kind]), [true, 'conversation', 'audio']);
+    await p.evaluate(() => T.recs[0].emit([['hello', false]]));
+    await p.waitForFunction(() => document.querySelector('.live .ja').textContent === 'JA:hello');
+    await p.evaluate(() => { T.recs[0].emit([['slow one', true]]); T.recs[0].emit([['slow one', true], ['two', true], ['thr', false]], 1); });
+    await p.waitForFunction(() => document.querySelector('.live .ja').textContent === 'JA:thr');
+    assert.deepEqual(await p.$$eval('.row:not(.live) .ja', e => e.map(x => x.textContent)), ['JA:slow one', 'JA:two']);
+  },
+  async '古い途中訳が次の発言に混ざらない'(p) {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    await p.evaluate(() => { T.recs[0].emit([['slow a', false]]); T.recs[0].emit([['slow a', true], ['b', false]]); });
+    assert.equal(await p.textContent('.live .ja'), '');
+    await p.waitForTimeout(170); assert.notEqual(await p.textContent('.live .ja'), 'JA:slow a');
+    await p.waitForFunction(() => document.querySelector('.live .ja').textContent === 'JA:b');
+  },
+  async '切れてもつなぎ直し、言いかけを残す'(p) {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    await p.evaluate(() => { T.recs[0].emit([['cut off', false]]); T.recs[0].onend(); });
+    await p.waitForFunction(() => T.recs.length === 2);
+    await p.waitForFunction(() => document.querySelector('.row:not(.live) .ja')?.textContent === 'JA:cut off');
+    await p.click('#go'); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => T.recs.length), 2); assert.equal(await p.textContent('#go'), '開始');
+  },
+  async '用語が未対応なら外してつなぎ直す'(p) {
+    await p.click('summary'); await p.fill('#terms', 'ECU, AUTOSAR');
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    assert.equal(await p.evaluate(() => T.recs[0].phrases.length), 2);
+    await p.evaluate(() => { T.recs[0].onerror({error: 'phrases-not-supported'}); T.recs[0].onend(); });
+    await p.waitForFunction(() => T.recs[1]?.track); assert.equal(await p.evaluate(() => T.recs[1].phrases), undefined);
+  },
+  async '致命的なエラーで止まる'(p) {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    await p.evaluate(() => { T.recs[0].onerror({error: 'service-not-allowed'}); T.recs[0].onend(); });
+    assert.match(await p.textContent('#msg'), /service-not-allowed/); assert.equal(await p.textContent('#go'), '開始');
+  },
+  '初回の準備': [{sr: 'downloadable', tr: 'downloadable'}, async p => {
+    assert.match(await p.textContent('#go'), /準備する/); await p.click('#go');
+    await p.waitForFunction(() => document.getElementById('go').textContent === '開始'); assert.equal(await p.evaluate(() => T.installed), 1);
+  }],
+  '会議向けモデルがなければ標準を使う': [{noQuality: true}, async p => {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); assert.equal(await p.evaluate(() => T.recs[0].quality), undefined);
+  }],
+  'クラウドは明示しないと使わない': [{sr: 'unavailable'}, async p => {
+    assert.ok(await p.isDisabled('#go')); await p.click('summary'); await p.check('#cloud');
+    await p.click('#go:enabled'); await p.waitForFunction(() => T.recs[0]?.track);
+    assert.equal(await p.evaluate(() => T.recs[0].processLocally), undefined); assert.match(await p.textContent('#st'), /クラウド/);
+    await p.uncheck('#cloud'); await p.waitForFunction(() => document.getElementById('go').disabled); assert.equal(await p.evaluate(() => T.recs[0].track.readyState), 'ended');
+  }],
+  '音声なしの共有': [{noAudio: true}, async p => { await p.click('#go'); await p.waitForSelector('#msg:visible'); assert.match(await p.textContent('#msg'), /音声が共有されていません/); }],
+  '共有のキャンセル': [{deny: true}, async p => { await p.click('#go'); await p.waitForSelector('#msg:visible'); assert.match(await p.textContent('#msg'), /キャンセル/); }],
+  async '保存と小窓'(p) {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    await p.evaluate(() => T.recs[0].emit([['<b>hi</b>', true]])); await p.waitForFunction(() => document.querySelector('.ja').textContent.startsWith('JA'));
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save')]);
+    assert.match(fs.readFileSync(await d.path(), 'utf8'), /JA:<b>hi<\/b>\r\n<b>hi<\/b>/);
+    await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.ja'));
+    await p.evaluate(() => T.recs[0].emit([['next', true]]));
+    await p.waitForFunction(() => [...documentPictureInPicture.window.document.querySelectorAll('.row:not(.live) .ja')].map(x => x.textContent).join() === 'JA:<b>hi</b>,JA:next');
+    await p.click('#pip'); await p.waitForFunction(() => !documentPictureInPicture.window);
+  },
+  // 音声の取り込みだけは本物を使う：音の出ているタブを共有し、音量が振れることを確かめる
+  '本物のタブ音声の取り込み': [{realCapture: true}, async (p, ctx) => {
+    const q = await ctx.newPage(); await q.goto('data:text/html,<title>TONE</title><button>x');
+    await q.click('button'); await q.evaluate(() => { const c = new AudioContext(), o = c.createOscillator(); o.connect(c.destination); o.start(); });
+    await p.bringToFront(); await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track?.kind === 'audio', null, {timeout: 10000});
+    await p.waitForFunction(() => document.getElementById('lv').value > 0.3, null, {timeout: 10000});
+  }],
+};
+(async () => {
+  const b = await chromium.launch({channel: 'chromium', ignoreDefaultArgs: ['--mute-audio'], args: ['--auto-select-tab-capture-source-by-title=TONE', '--autoplay-policy=no-user-gesture-required']});
+  let ng = 0;
+  for (const [name, c] of Object.entries(cases)) {
+    const [opt, fn] = Array.isArray(c) ? c : [{}, c], ctx = await b.newContext(), p = await ctx.newPage(), errs = [];
+    p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message));
+    try { await p.addInitScript(mock, opt); await p.goto(url); await p.waitForFunction(() => document.getElementById('go').textContent !== '確認中…'); await fn(p, ctx); assert.deepEqual(errs, []); console.log('OK  ' + name); }
+    catch (e) { ng++; console.log('NG  ' + name + '\n    ' + e.message); }
+    await ctx.close();
+  }
+  await b.close(); console.log(ng ? `${ng} 件失敗` : 'すべて OK'); process.exit(ng ? 1 : 0);
+})();
