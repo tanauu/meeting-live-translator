@@ -21,6 +21,7 @@ h1{font-size:17px;font-weight:650;margin:0 auto 0 0;display:flex;align-items:cen
 h1 svg{width:30px;height:30px;color:var(--main)}
 h2{font-size:14px;font-weight:600;margin:0 auto 0 0;color:var(--sub)}
 button,select{font:inherit;font-size:14px;color:var(--fg);cursor:pointer;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:6px 12px}
+button.quiet[aria-pressed=true]{background:var(--tint);color:var(--main);border-color:var(--main)}
 button:hover:enabled,select:hover:enabled{border-color:var(--main)}
 button.quiet{border-color:transparent;background:transparent;color:var(--sub)}
 button.quiet:hover:enabled{color:var(--fg);border-color:var(--line)}
@@ -81,6 +82,7 @@ body.pip .row{display:block;padding:4px 0}
 body.pip .row:not(.live,:nth-last-child(2)) .ja{color:var(--sub);font-weight:400}
 body.pip .live{padding:8px 12px}
 body.pip .time{display:none}
+body.only .en{display:none}
 </style>
 </head>
 <body>
@@ -108,7 +110,7 @@ body.pip .time{display:none}
     </details>
   </section>
   <section class="panel">
-    <div class="bar"><h2 data-t="log">Captions</h2><button id="save" class="quiet" disabled data-t="save">Save</button><button id="clear" class="quiet" disabled data-t="clear">Clear</button></div>
+    <div class="bar"><h2 data-t="log">Captions</h2><button id="only" class="quiet" aria-pressed="false" data-t="only">Translation only</button><button id="save" class="quiet" disabled data-t="save">Save</button><button id="clear" class="quiet" disabled data-t="clear">Clear</button></div>
     <div class="log" id="log" tabindex="0" data-a="log" aria-label="Captions"></div>
   </section>
 </main>
@@ -130,7 +132,7 @@ const TX = {
   en: {
     title: 'Live Meeting Translator', other: '日本語', lang: {en: 'English', fr: 'French', vi: 'Vietnamese', zh: 'Chinese', ja: 'Japanese'},
     save: 'Save', clear: 'Clear', srcLabel: 'Meeting language', dstLabel: 'Translate to', settings: 'Settings',
-    smaller: 'Smaller text', larger: 'Larger text', level: 'Volume', swap: 'Swap languages', log: 'Captions', empty: 'Translations will appear here.',
+    only: 'Translation only', smaller: 'Smaller text', larger: 'Larger text', level: 'Volume', swap: 'Swap languages', log: 'Captions', empty: 'Translations will appear here.',
     steps: ['Share the sound', 'Press Start, choose "Entire screen", and turn on "Also share system audio".', 'Pop out the captions', 'The small window stays on top of Teams during the meeting.', 'Follow along', 'Colored text is still being spoken. It is finalized when the speaker pauses.'],
     terms: 'Frequent terms and names (in the meeting language, separated by commas). They help speech recognition. Applied from the next start. Not saved on this PC, so they are gone when you close the page.',
     pipOpen: 'Pop out captions', pipClose: 'Close pop-out', pipTitle: 'Captions', pipFail: e => `Could not open the pop-out: ${e}`,
@@ -158,7 +160,7 @@ const TX = {
   ja: {
     title: '会議リアルタイム翻訳', other: 'English', lang: {en: '英語', fr: 'フランス語', vi: 'ベトナム語', zh: '中国語', ja: '日本語'},
     save: '保存', clear: '消去', srcLabel: '会議の言語', dstLabel: '翻訳先', settings: '設定',
-    smaller: '文字を小さく', larger: '文字を大きく', level: '音量', swap: '言語を入れ替える', log: '翻訳結果', empty: 'ここに翻訳が出ます。',
+    only: '訳文だけ', smaller: '文字を小さく', larger: '文字を大きく', level: '音量', swap: '言語を入れ替える', log: '翻訳結果', empty: 'ここに翻訳が出ます。',
     steps: ['音を共有する', '「開始」を押し、「画面全体」を選んで「システム音声も共有」をオンにします。', '字幕を小窓で出す', '小窓は Teams の上に出たままになります。', '読みながら聞く', '色付きの文字は話している途中です。話が区切れると確定します。'],
     terms: 'よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効。PC には保存しないので、閉じると消えます',
     pipOpen: '字幕を小窓で出す', pipClose: '小窓を閉じる', pipTitle: '字幕', pipFail: e => `小窓を開けませんでした：${e}`,
@@ -222,6 +224,12 @@ function setUi(k) {
 }
 function applyFs() {
   for (const d of [document, pipWin?.document]) d?.documentElement.style.setProperty('--fs', fs + 'px');
+}
+// 訳文だけの表示：原文を隠す（保存するテキストには原文も入る）
+let only = store.get('only') === '1';
+function applyOnly() {
+  for (const d of [document, pipWin?.document]) d?.body.classList.toggle('only', only);
+  $('only').setAttribute('aria-pressed', only);
 }
 function changeFs(d) { fs = Math.min(48, Math.max(12, fs + d)); store.set('fs', fs); applyFs(); render(); }
 function makeRow(root, cls) {
@@ -489,14 +497,19 @@ $('pip').onclick = async () => {
   d.body.className = 'pip';
   const root = d.createElement('div'); root.className = 'log'; d.body.append(root);
   const v = {root, els: [], live: null};
-  views.push(v); applyFs(); render(); root.scrollTop = root.scrollHeight;
+  views.push(v); applyFs(); applyOnly(); render(); root.scrollTop = root.scrollHeight;
   $('pip').textContent = t('pipClose');
   pipWin.addEventListener('pagehide', () => { views.splice(views.indexOf(v), 1); pipWin = null; $('pip').textContent = t('pipOpen'); });
 };
 addEventListener('beforeunload', e => { if (session || rows.length) e.preventDefault(); });
 
 $('ui').onclick = () => { setUi(ui === 'en' ? 'ja' : 'en'); store.set('ui', ui); };
-applyFs(); setUi(store.get('ui') === 'ja' ? 'ja' : 'en');
+$('only').onclick = () => {
+  const ends = views.map(v => v.root.scrollHeight - v.root.scrollTop - v.root.clientHeight < 60);
+  only = !only; store.set('only', only ? '1' : '0'); applyOnly();
+  views.forEach((v, i) => { if (ends[i]) v.root.scrollTop = v.root.scrollHeight; }); // 最新を見ていたら、切り替えても最新のまま
+};
+applyFs(); applyOnly(); setUi(store.get('ui') === 'ja' ? 'ja' : 'en');
 check().catch(e => { setMode('ng'); setMsg('checkFail', e.message); });
 </script>
 </body>

@@ -115,6 +115,16 @@ const cases = {
     await p.click('#swap'); await p.waitForFunction(() => T.recs[1]?.track); assert.equal(await p.evaluate(() => T.recs[1].lang), 'en-US');
     await p.click('#go'); await p.waitForTimeout(200); assert.ok(await max() < 0.15);
   },
+  '訳文だけの表示': [{profile: true, en: true}, async p => {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    await p.evaluate(() => T.recs[0].emit([['done', true], ['half', false]])); await p.waitForFunction(() => document.querySelector('.live .ja').textContent === 'JA:half');
+    const shown = sel => p.evaluate(s => [document, documentPictureInPicture.window?.document].filter(Boolean).map(d => [...d.querySelectorAll(s)].filter(e => e.getClientRects().length).length), sel);
+    await p.click('#only'); assert.deepEqual(await shown('.en'), [0]); assert.deepEqual(await shown('.ja'), [2]); assert.equal(await p.getAttribute('#only', 'aria-pressed'), 'true');
+    await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.ja')); assert.deepEqual(await shown('.en'), [0, 0]);
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save')]); assert.match(fs.readFileSync(await d.path(), 'utf8'), /JA:done\r\ndone/); // 保存には原文も入る
+    await p.click('#only'); assert.deepEqual(await shown('.en'), [2, 2]); await p.click('#only'); assert.deepEqual(await shown('.en'), [0, 0]);
+    p.on('dialog', x => x.accept()); await p.click('#go'); await reopen(p, () => document.body.classList.contains('only'));
+  }],
   async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input, [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);
     assert.deepEqual(await p.evaluate(() => [document.documentElement.translate, document.querySelector('meta[name=google]').content]), [false, 'notranslate']);

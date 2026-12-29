@@ -27,6 +27,8 @@ On a Mac, Chrome may not be able to capture the sound of the whole computer. Ope
 4. Press "Pop out captions" and place the small window near Teams.
 5. Press "Stop" when you finish. Press "Save" to keep the original and translated text. Everything is gone when you close the page.
 
+Press "Translation only" to hide the original text, in the small window too. The saved text still contains both.
+
 You can switch languages during a meeting. If the new language is already set up, you do not need to share again.
 Languages are not detected automatically, so switch by hand in mixed-language meetings.
 
@@ -74,7 +76,7 @@ Use the captions as an aid for following the conversation. Do not rely on them a
 ## How meeting content is handled
 
 - What people say is kept in memory only while the page is open. It is not written to `Live_Meeting_Translator.html` or to Chrome's saved data.
-- The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the text size are kept.
+- The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the display settings (text size, translation only) are kept.
 - The page is not allowed to connect to anything outside (Content-Security-Policy). This does not cover Chrome's own traffic, such as downloading the language data.
 - Speech recognition always runs on the PC. There is no option to use cloud speech recognition.
 - Spell check and writing suggestions are turned off in the terms box. With Chrome's enhanced spell check, typed text would be sent to Google.
