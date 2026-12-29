@@ -427,10 +427,13 @@ function resume(s) {
   if (s.idle) { s.idle = false; s.track.enabled = true; listen(s); }
 }
 function rest(s) { s.idle = true; s.track.enabled = false; } // 止まっている間は、音も受け取らない
+// 音声認識は、止めた後にも、それまでの音声の結果を遅れて返すことがある。消去した内容が戻らないように、
+// 消去のたびに世代を進め、消去より前に始めた認識の結果は、いつ届いても捨てる
+let epoch = 0, lastRec = null;
 function listen(s) {
   if (s.stopped) return;
   if (s.paused) return rest(s);
-  const r = s.rec = new SR();
+  const r = s.rec = lastRec = new SR(), born = epoch;
   r.lang = local.opt.langs[0]; r.continuous = true; r.interimResults = true;
   r.processLocally = true; // 必ず PC の中で認識する。外すと音声が外部に送られることがある
   if (local.opt.quality) r.quality = local.opt.quality;
@@ -438,6 +441,7 @@ function listen(s) {
   if (s.phrases && terms.length && window.SpeechRecognitionPhrase) try { r.phrases = terms.map(x => new SpeechRecognitionPhrase(x, 3)); } catch (e) { console.warn(e); }
   let fatal = '', wait = 100;
   r.onresult = e => {
+    if (born !== epoch || (session && session !== s)) return; // 消去の前、または前回の翻訳の結果
     let interim = '', fin = false;
     s.fails = 0;
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -535,11 +539,9 @@ $('minus').onclick = () => changeFs(-2);
 $('clear').onclick = () => {
   if (!confirm(t('confirmClear'))) return;
   rows.length = queue.length = 0;
-  if (live.en && session) { // 話の途中なら、音声認識が持っている言いかけも捨てて、つなぎ直す
-    session.rec.onresult = null;
-    try { session.rec.abort(); } catch {}
-  }
+  epoch++;
   resetLive(); render();
+  try { lastRec?.abort(); } catch {} // 認識の途中の音声も捨てる。翻訳中なら onend でつなぎ直す
 };
 $('save').onclick = () => {
   const a = document.createElement('a'), d = new Date(), p = n => String(n).padStart(2, '0');

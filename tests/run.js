@@ -167,6 +167,20 @@ const cases = {
     await p.evaluate(() => T.recs[3].emit([['oui', true]])); await p.waitForFunction(() => rows.at(-1).ja === 'fr>ja:oui');
     await p.click('#hold'); await p.waitForFunction(() => session.idle); await p.click('#go'); await mode('ready'); assert.ok(await p.isHidden('#hold')); assert.equal(await badge(), ''); assert.equal(await pipBtn(), ''); assert.equal(await p.evaluate(() => T.recs[0].track.readyState), 'ended');
   },
+  async '消去の後に遅れて届いた結果を出さない'(p) {
+    p.on('dialog', d => d.accept());
+    const late = i => p.evaluate(i => { const r = T.recs[i]; if (r.onresult) { r.emit([['SECRET part', false]]); r.emit([['SECRET', true]]); } }, i);
+    const none = async when => { await p.waitForTimeout(150); assert.ok(!(await p.evaluate(() => [document, documentPictureInPicture.window?.document].map(d => d?.querySelector('.log').innerHTML).join() + JSON.stringify([rows, live, queue].flat().map(x => x.en + x.ja)))).includes('SECRET'), when); };
+    const say = async i => { await p.evaluate(i => T.recs[i].emit([['said', true]]), i); await p.waitForFunction(() => rows.at(-1)?.ja === 'JA:said'); };
+    const last = () => p.evaluate(() => T.recs.length - 1), run = async n => { await p.waitForFunction(n => T.recs[n]?.track, n); };
+    await p.click('#go'); await run(0); await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.log'));
+    await say(0); await p.evaluate(() => { document.getElementById('go').click(); document.getElementById('clear').click(); }); await late(0); await none('停止 → 消去 → 遅れた結果');
+    await p.click('#go'); await run(1); await late(0); await none('消去の後に開始し直してから、前の結果'); await say(1);
+    await p.click('#clear'); await late(1); await none('翻訳中（言いかけなし）に消去 → 遅れた結果'); await run(2); await say(2);
+    await p.evaluate(() => { document.getElementById('hold').click(); document.getElementById('clear').click(); }); await late(2); await none('一時停止 → 消去 → 遅れた結果');
+    await p.click('#hold'); const n = await last(); await run(n); await say(n);
+    await p.evaluate(() => document.getElementById('go').click()); await p.evaluate(n => T.recs[n].emit([['last words', true]]), n); await p.waitForFunction(() => rows.at(-1).ja === 'JA:last words'); // 消去していなければ、停止間際の言葉は残す
+  },
   async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input, [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);
     assert.deepEqual(await p.evaluate(() => [document.documentElement.translate, document.querySelector('meta[name=google]').content]), [false, 'notranslate']);
