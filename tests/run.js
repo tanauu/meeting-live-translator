@@ -316,6 +316,17 @@ const cases = {
     assert.deepEqual(await say(['OK.', 0], ['We should move the', 0], ['release', 2500], ['next', 2500], ['and', 0], ['end', 3500]), ['OK.', 'We should move the release', 'next and', 'end']); // 句読点が付く認識
     await p.selectOption('#src', 'vi'); await p.waitForFunction(() => T.recs[1]?.track); assert.deepEqual(await say(['Chúng ta bắt đầu nhé', 0], ['Kế hoạch của', 0], ['tháng hai', 2500]), ['Chúng ta bắt đầu nhé', 'Kế hoạch của tháng hai']);
   }],
+  'カンマやコロンの後は続きとみなす': [{join: true}, async p => {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    const say = async (...l) => { await p.evaluate(l => { rows.length = 0; session && delete conf.langs.mark; for (const [x, ms] of l) { if (rows.length) rows.at(-1).at -= ms; T.recs[0].emit([[x, true]]); } }, l); await p.waitForFunction(() => rows.every(x => x.done) && !working); return p.evaluate(() => rows.map(x => x.en)); };
+    assert.deepEqual(await say(['If necessary,', 0], ['we can change the schedule.', 2500]), ['If necessary, we can change the schedule.']);
+    for (const x of ['The agenda is as follows:', 'It is late;', 'He said, "well,"', 'One more thing —']) assert.deepEqual(await say([x, 0], ['next', 2500]), [x + ' next'], x);
+    assert.deepEqual(await say(['If necessary,', 0], ['we can', 3500]), ['If necessary,', 'we can']); // 長く空いたら分ける
+    // 文中のカンマも、句読点を付ける認識だという手がかりにする。数字や時刻の , : は数えない
+    assert.deepEqual(await say(['Yes, we can', 0], ['do it', 1500]), ['Yes, we can do it']); assert.deepEqual(await say(['It costs 1,000 at 10:30 today', 0], ['next', 1500]), ['It costs 1,000 at 10:30 today', 'next']);
+    assert.deepEqual(await say(['Done.', 0], ['Next', 0]), ['Done.', 'Next']);
+    assert.deepEqual(await p.evaluate(() => [['Si nécessaire,', 'fr'], ['Nếu cần,', 'vi'], ['如果需要，', 'zh'], ['必要なら、', 'ja'], ['確認しました、', 'ja'], ['議題：', 'ja']].map(([x, l]) => goesOn(x, l) && !ends(x, l))), Array(6).fill(true)); // 全言語
+  }],
   async '途中の字幕の前半が欠けない'(p) {
     const st = () => p.evaluate(() => [rows.map(x => x.en), live.en]), emit = (l, i) => p.evaluate(([l, i]) => T.recs.at(-1).emit(l, i), [l, i]);
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);

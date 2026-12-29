@@ -188,7 +188,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.4.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.4.1'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -464,7 +464,8 @@ const said = x => x.fail || x.ja === '…' ? '' : x.ja;
 // 文の途中で切れた発言をつなぐ：音声認識は、話の途中の間でも発言を区切る。別々に訳すと崩れるので、
 // 前の発言が文の終わりでなく、すぐに続きが来たら、同じ行につないで全体を訳し直す。前の訳は先に出ているので、字幕は遅れない
 const GAP = 2000, GAP_NO_MARK = 800, GAP_MORE = 3000; // 続きとみなす間（ミリ秒）。句読点を付けない音声認識では、文の終わりがわからないので短くする
-const END = /[.?!。．？！][\s"'”’」』）)]*$/, MARK = /[.?!。．？！，、](\s|$)|[。？！，、]/;
+const END = /[.?!。．？！][\s"'”’」』）)]*$/, MARK = /[.?!,:;](\s|$)|[。．？！，、：；]/; // 1,000 や 10:30 の , : は数えない
+const COMMA = /[,:;，、：；—–][\s"'”’」』）)]*$/; // カンマやコロンで終われば、どの言語でも続きがある
 // 句読点がなくても、最後の言葉で見分ける。more: 続きがある形（GAP_MORE まで待つ）、end: 文の終わりの形。
 // どちらでもなければ、間の長さだけで決める。文末にも出る語（英語の in・that、ベトナム語の không・rồi・mà など）は入れない
 const lastWord = words => new RegExp(`(?:^|\\s)(?:${words.trim().replace(/\s+/g, '|')})[\\s,]*$`, 'iu');
@@ -476,7 +477,7 @@ const FORMS = {
   vi: {more: lastWord('và nhưng vì nếu thì là của để với hoặc những các mỗi khi bởi rằng nên đang sẽ đã ừm'), end: lastWord('ạ nhé nhỉ')},
 };
 const form = (en, lang, kind) => !!FORMS[lang]?.[kind]?.test(en.normalize('NFC').replaceAll('’', "'")); // ベトナム語の記号の付け方と、アポストロフィをそろえる
-const goesOn = (en, lang) => form(en, lang, 'more');
+const goesOn = (en, lang) => COMMA.test(en) || form(en, lang, 'more');
 const ends = (en, lang) => END.test(en) || !goesOn(en, lang) && form(en, lang, 'end');
 let joinOn = store.get('join') !== '0', noJoin = false; // noJoin: 一時停止をはさんだので、次はつながない
 function joinable(en) {
