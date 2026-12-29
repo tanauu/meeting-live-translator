@@ -12,7 +12,7 @@ const mock = o => {
     static async available(x) { if (x.quality && o.noQuality || [o.noLang].flat().includes(x.langs[0])) return 'unavailable'; return T.sr; }
     static async install() { gesture(); T.installed++; T.sr = 'available'; return true; }
     constructor() { T.recs.push(this); }
-    start(t) { this.track = t; } stop() { setTimeout(() => this.onend()); } abort() { this.stop(); }
+    start(t) { this.track = t; setTimeout(() => this.onstart?.()); } stop() { setTimeout(() => this.onend()); } abort() { this.stop(); }
     emit(list, idx = 0) { this.onresult({resultIndex: idx, results: list.map(([t, f]) => Object.assign([{transcript: t}], {isFinal: f}))}); }
   };
   window.Translator = {availability: async x => x.sourceLanguage === o.dlLang ? 'downloadable' : o.tr || 'available', create: async x => { if (o.tr === 'downloadable') gesture(); o.tr = 'available'; const tag = x.sourceLanguage + x.targetLanguage === 'enja' ? 'JA:' : x.sourceLanguage + '>' + x.targetLanguage + ':'; return {translate: async s => { T.tr.push(s); await new Promise(r => setTimeout(r, s.startsWith('hang') ? 7000 : s.startsWith('slow') ? 300 : 5)); return tag + s; }}; }};
@@ -121,7 +121,7 @@ const cases = {
     const shown = sel => p.evaluate(s => [document, documentPictureInPicture.window?.document].filter(Boolean).map(d => [...d.querySelectorAll(s)].filter(e => e.getClientRects().length).length), sel);
     await p.click('#only'); assert.deepEqual(await shown('.en'), [0]); assert.deepEqual(await shown('.ja'), [2]); assert.equal(await p.getAttribute('#only', 'aria-pressed'), 'true');
     await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.ja')); assert.deepEqual(await shown('.en'), [0, 0]);
-    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save')]); assert.match(fs.readFileSync(await d.path(), 'utf8'), /JA:done\r\ndone/); // 保存には原文も入る
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save').then(() => p.click('#saveYes'))]); assert.match(fs.readFileSync(await d.path(), 'utf8'), /JA:done\r\ndone/); // 保存には原文も入る
     await p.click('#only'); assert.deepEqual(await shown('.en'), [2, 2]); await p.click('#only'); assert.deepEqual(await shown('.en'), [0, 0]);
     p.on('dialog', x => x.accept()); await p.click('#go'); await reopen(p, () => document.body.classList.contains('only'));
   }],
@@ -184,7 +184,7 @@ const cases = {
   async '翻訳が終わってから保存する'(p) {
     p.on('dialog', d => d.accept());
     const saved = async act => { const [d] = await Promise.all([p.waitForEvent('download', {timeout: 6000}), p.evaluate(act)]); return fs.readFileSync(await d.path(), 'utf8').replace(/^\ufeff/, '').replace(/\[.*?\]\r\n/g, '').split('\r\n').filter(Boolean); };
-    const save = 'document.getElementById("save").click()', stop = 'document.getElementById("go").click()';
+    const save = 'document.getElementById("save").click(); document.getElementById("saveYes").click()', stop = 'document.getElementById("go").click()';
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
     assert.deepEqual(await saved(`T.recs[0].emit([['slow a', true], ['slow b', true]]); ${save}`), ['JA:slow a', 'slow a', 'JA:slow b', 'slow b']);
     await p.evaluate(() => T.recs[0].emit([['draft', false]])); await p.waitForFunction(() => live.ja === 'JA:draft');
@@ -222,8 +222,32 @@ const cases = {
     assert.deepEqual((await shot())[0], [600, 'n1', 'JA:n600']);
     await p.evaluate(() => { document.getElementById('log').scrollTop = 0; }); await say(601, 602); await p.waitForFunction(() => rows.at(-1).done); await p.waitForTimeout(50); assert.equal((await shot())[0][0], 602); // 読んでいる間は外さない
     await p.evaluate(() => { const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; }); await say(603, 603); await p.waitForTimeout(100); assert.ok((await shot())[0][0] <= 250); // 最新に戻ると減る
-    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save')]); const f = fs.readFileSync(await d.path(), 'utf8'); for (const n of [1, 300, 603]) assert.ok(f.includes(`JA:n${n}\r\nn${n}\r\n`)); // 保存にはすべて入る
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save').then(() => p.click('#saveYes'))]); const f = fs.readFileSync(await d.path(), 'utf8'); for (const n of [1, 300, 603]) assert.ok(f.includes(`JA:n${n}\r\nn${n}\r\n`)); // 保存にはすべて入る
     p.on('dialog', x => x.accept()); await p.click('#clear'); await p.waitForFunction(() => T.recs[1]?.track); await p.evaluate(() => T.recs[1].emit([['new', true]])); await p.waitForFunction(() => rows[0]?.done); assert.deepEqual((await shot()).map(x => x[0]), [1, 1]);
+  },
+  async '保存の前に確認する'(p) {
+    let n = 0; p.on('download', () => n++);
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); await p.evaluate(() => T.recs[0].emit([['a', true]])); await p.waitForFunction(() => rows[0]?.done);
+    await p.click('#save'); assert.ok(await p.isVisible('#ask')); assert.match(await p.textContent('#askText'), /^1 件/); assert.equal(await p.evaluate(() => document.activeElement.id), 'saveNo');
+    await p.evaluate(() => T.recs[0].emit([['b', true]])); await p.waitForFunction(() => rows[1]?.done); assert.match(await p.textContent('#askText'), /^2 件/); // 確認中も翻訳は続く
+    await p.keyboard.press('Enter'); assert.ok(await p.isHidden('#ask')); await p.click('#save'); await p.keyboard.press('Escape'); assert.ok(await p.isHidden('#ask')); await p.waitForTimeout(300); assert.equal(n, 0); // Enter の連打や Esc では保存しない
+    await p.click('#save'); await Promise.all([p.waitForEvent('download'), p.click('#saveYes')]); assert.equal(n, 1);
+  },
+  '処理状態の常時表示': [{sr: 'downloadable', tr: 'downloadable'}, async p => {
+    const s = async () => (await p.$$eval('.foot [data-s]', e => e.map(x => x.textContent.split('：')[1]))).join(), is = x => p.waitForFunction(x => [...document.querySelectorAll('.foot [data-s]')].map(e => e.textContent.split('：')[1]).join() === x, x);
+    await is('準備が必要,準備が必要,禁止'); await p.click('#go'); await is('準備が必要,待機中,禁止'); await p.click('#go'); await is('待機中,待機中,禁止');
+    await p.click('#go'); await is('動作中,動作中,禁止'); await p.click('#hold'); await is('一時停止中,一時停止中,禁止'); await p.click('#hold'); await is('動作中,動作中,禁止');
+    await p.evaluate(() => T.recs.at(-1).emit([['slow 1', true], ['slow 2', true], ['slow 3', true]])); await is('動作中,動作中（2 件待ち）,禁止'); await is('動作中,動作中,禁止');
+    await p.evaluate(() => T.recs.at(-1).onend()); assert.match(await s(), /^接続中/); await is('動作中,動作中,禁止'); await p.click('#go'); await is('待機中,待機中,禁止');
+    const box = await p.locator('.foot').boundingBox(), h = await p.evaluate(() => innerHeight); assert.ok(box.y + box.height <= h); // いつも画面の中にある
+  }],
+  async '外部通信を禁止できていなければ知らせる'(p, ctx) {
+    const f = path.join(os.tmpdir(), `lmt-nocsp-${process.pid}.html`); fs.writeFileSync(f, fs.readFileSync(path.resolve(__dirname, '../Live_Meeting_Translator.html'), 'utf8').replace(/<meta http-equiv="Content-Security-Policy".*?>/, ''));
+    try { const q = await ctx.newPage(); await q.addInitScript(mock, {}); await q.goto('file://' + f); await q.waitForFunction(() => /禁止できていません/.test(document.getElementById('sNet').textContent)); assert.equal(await q.getAttribute('#sNet', 'data-s'), 'bad'); } finally { fs.unlinkSync(f); }
+  },
+  async 'バージョン番号がそろっている'(p) {
+    const v = require('../package.json').version; assert.equal(await p.textContent('#ver'), 'バージョン ' + v); assert.ok(await p.isVisible('#ver'));
+    assert.equal(fs.readFileSync(path.resolve(__dirname, '../CHANGELOG.md'), 'utf8').match(/^## ([\d.]+)/m)[1], v);
   },
   async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input, [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);
@@ -268,7 +292,7 @@ const cases = {
   async '保存と小窓'(p) {
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
     await p.evaluate(() => T.recs[0].emit([['<b>hi</b>', true]])); await p.waitForFunction(() => document.querySelector('.ja').textContent.startsWith('JA'));
-    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save')]);
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save').then(() => p.click('#saveYes'))]);
     assert.match(fs.readFileSync(await d.path(), 'utf8'), /JA:<b>hi<\/b>\r\n<b>hi<\/b>/);
     await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.ja'));
     assert.ok(await p.evaluate(() => { const w = documentPictureInPicture.window; return Math.abs(w.document.querySelector('.log').getBoundingClientRect().height - w.innerHeight) < 1; })); // 字幕が小窓いっぱいに出る

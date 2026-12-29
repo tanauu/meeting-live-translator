@@ -25,7 +25,7 @@ On a Mac, Chrome may not be able to capture the sound of the whole computer. Ope
 2. Choose the meeting language and the target language. The first time you use a language, press "Set up" and wait until the button says "Start". You may have to press it twice, once for translation and once for speech recognition. Do this before the meeting.
 3. Press "Start", choose **"Entire screen"**, turn on **"Also share system audio"**, and share.
 4. Press "Pop out captions" and place the small window near Teams.
-5. Press "Stop" when you finish. Press "Save" to keep the original and translated text. Everything is gone when you close the page.
+5. Press "Stop" when you finish. Press "Save" to keep the original and translated text (you are asked to confirm first). Everything is gone when you close the page.
 
 Press "Translation only" to hide the original text, in the small window too. The saved text still contains both.
 
@@ -68,6 +68,18 @@ Use the captions as an aid for following the conversation. Do not rely on them a
 - Translation sees only the text, not the audio, so a mishearing in step 2 (such as "can" for "can't") is translated as it is. If a translation looks odd, check the original text shown below it.
 - Each utterance is translated separately, without the earlier conversation. Speech with many words like "it" can come out unnatural.
 - The models are small enough to run quickly on a PC, so they are weaker with technical terms and subtle wording.
+
+## Processing status and version
+
+The bottom of the page always shows:
+
+| Item | Meaning |
+|---|---|
+| Speech recognition, Translation | The state of the processing on this PC (needs setup, ready, running, paused and so on). "2 waiting" means that translation is falling behind |
+| Connections from this page | "blocked" means that this page cannot connect to anything outside. It is really checked each time the page opens. If it says "NOT blocked", the file may have been altered, so do not use it |
+| Version | The version you are using. See [CHANGELOG.md](CHANGELOG.md) (Japanese) for the changes |
+
+Chrome's own traffic, such as downloading models, is not covered by this display.
 
 ## Troubleshooting
 
