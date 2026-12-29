@@ -12,6 +12,12 @@ It works with earphones on: it captures the sound your PC plays, not the microph
 - Your own voice is not translated, only what the other people say.
 - The screen is in English or Japanese. Switch with the button at the top right.
 
+![Main screen: Japanese speech with English captions](docs/main-en.png)
+
+The small window that stays on top of Teams:
+
+![Small window with captions](docs/window-en.png)
+
 ## Requirements
 
 - A Windows PC with the latest Google Chrome (139 or later)
@@ -25,22 +31,27 @@ On a Mac, Chrome may not be able to capture the sound of the whole computer. Ope
 2. Choose the meeting language and the target language. The first time you use a language, press "Set up" and wait until the button says "Start". You may have to press it twice, once for translation and once for speech recognition. Do this before the meeting.
 3. Press "Start", choose **"Entire screen"**, turn on **"Also share system audio"**, and share.
 4. Press "Pop out captions" and place the small window near Teams.
-5. Press "Stop" when you finish. Press "Save" to keep the original and translated text (you are asked to confirm first). Everything is gone when you close the page.
-
-Press "Translation only" to hide the original text, in the small window too. The saved text still contains both.
-
-Press "Compact mode" to shrink the small window to a thin strip that shows only the translation of the current utterance (or the last one). Use it when you do not want to cover Teams. Chrome does not allow the small window to be transparent.
-
-Press "Pause" to stop the captions while keeping the screen share. What is said while paused is not transcribed and cannot be recovered. Press "Resume" to continue. The button at the top right of the small window does the same. If translation stops, for example because of an error, the small window shows "Stopped". See the main page for the reason.
-
-In long meetings, only recent captions stay on screen. Scroll up and press "Show earlier captions" for older ones. The saved text contains everything.
-
-You can switch languages during a meeting. If the new language is already set up, you do not need to share again.
-Languages are not detected automatically, so switch by hand in mixed-language meetings.
-
-The languages available for on-device speech recognition depend on your Chrome version and PC. The page tells you if a language is not available.
+5. Press "Stop" when you finish. Everything is gone when you close the page, so press "Save" first if you need the text.
 
 Chrome says that you are sharing your screen, but only this page receives it. The other people in the meeting do not see it, and the video is not used.
+
+### Buttons
+
+| Button | What it does |
+|---|---|
+| Pause / Resume | Stops the captions while keeping the screen share. What is said while paused cannot be recovered. The small window has the same button at the top right |
+| Translation only | Hides the original text, in the small window too. The saved text still contains both |
+| Compact mode | Shrinks the small window to a thin strip that shows only the translation of the current utterance (or the last one). Chrome does not allow the window to be transparent |
+| Save | Saves the original and translated text as a text file, after asking you to confirm |
+| Clear | Deletes all captions. Captions from the last meeting stay on screen, and go into the next saved file, until you press this or close the page |
+| A− / A+ | Changes the text size |
+| Settings | Frequent terms and names, appearance (same as the PC, light or dark), and keyboard shortcuts |
+
+### Good to know
+
+- **Switching languages:** you can do this during a meeting, also with the ⇄ button. If the new language is already set up, you do not need to share again. Languages are not detected automatically.
+- **Available languages:** on-device speech recognition depends on your Chrome version and PC. The page tells you if a language is not available.
+- **Long meetings:** only recent captions stay on screen. Scroll up and press "Show earlier captions" for older ones. The saved text contains everything.
 
 ### Keyboard shortcuts
 
@@ -57,9 +68,9 @@ Chrome says that you are sharing your screen, but only this page receives it. Th
 
 They work while this page or the small window is selected. They do not work while you are using Teams, so click the small window first. `Ctrl` + `S`, `?` and "Start" are not available in the small window. "Clear" has no key, to avoid accidents. You can turn off the single-letter keys and `Shift` + `S` under "Settings".
 
-### Appearance
+### Updating
 
-Under "Settings", choose "Same as the PC" (default), "Light" or "Dark". The small window uses the same colors, and the choice is kept for next time.
+The version you are using is shown at the bottom right. To update, download the file again and replace the old one. Your languages and display settings are normally kept if the file name and folder stay the same. See [CHANGELOG.md](CHANGELOG.md) (Japanese) for the changes.
 
 ## How it works
 
@@ -79,6 +90,7 @@ Sound from the PC → 1. Capture → 2. Speech to text → 3. Translation → Ca
 - **While someone is speaking, you see a provisional translation (in color).** When the utterance ends, the whole of it is translated again and fixed. Between languages with different word order, the provisional text can change a lot.
 - **Finished utterances are translated first, in order.** The latest unfinished one is translated only when nothing else is waiting, which helps to keep delays from building up.
 - **If speech recognition stops, for example after silence, it reconnects by itself.** Unfinished speech is kept.
+- **If a translation does not come back within 10 seconds, it is skipped.** That line says so, and the next one is translated.
 
 ### Limits of accuracy
 
@@ -96,7 +108,7 @@ The bottom of the page always shows:
 |---|---|
 | Speech recognition, Translation | The state of the processing on this PC (needs setup, ready, running, paused and so on). "2 waiting" means that translation is falling behind |
 | Connections from this page | "blocked" means that this page cannot connect to anything outside. It is really checked each time the page opens. If it says "NOT blocked", the file may have been altered, so do not use it. A maliciously altered file could fake this display too, so also check where you got the file |
-| Version | The version you are using. See [CHANGELOG.md](CHANGELOG.md) (Japanese) for the changes |
+| Version | The version you are using |
 
 Chrome's own traffic, such as downloading models, is not covered by this display.
 
@@ -104,11 +116,13 @@ Chrome's own traffic, such as downloading models, is not covered by this display
 
 | Problem | What to do |
 |---|---|
-| "No sound for 20 seconds" | Set both the default output device in Windows "Sound" settings and the speaker in Teams to the earphones you are using |
+| "No sound for 20 seconds" (main page only) | Set both the default output device in Windows "Sound" settings and the speaker in Teams to the earphones you are using |
 | "No audio was shared" | Choose "Entire screen" and turn on "Also share system audio" |
 | "Not available" | Try another language and update Chrome. Your company's settings may also block the feature |
+| "Stopped" in the small window | Look at the main page for the reason, then press "Start" and share again |
+| "(could not be translated)" on a line | Only that line failed. Read the original text. If it keeps happening, reload the page (save first if you need the text) |
 | Names and technical terms are misheard | Add them under "Settings", in the meeting language |
-| Other sounds are translated too | All sound from the PC is captured. Stop videos and music |
+| Other sounds are translated too | All sound from the PC is captured. Stop videos and music, or open Teams in a Chrome tab and share only that tab |
 
 ## How meeting content is handled
 
