@@ -46,7 +46,7 @@ Chrome says that you are sharing your screen, but only this page receives it. Th
 | Save | Saves the original and translated text as a text file, after asking you to confirm |
 | Clear | Deletes all captions. Captions from the last meeting stay on screen, and go into the next saved file, until you press this or close the page |
 | A− / A+ | Changes the text size |
-| Settings | Frequent terms and names, the language you speak, joining split sentences, appearance (same as the PC, light or dark), and keyboard shortcuts |
+| Settings | Frequent terms and names, joining split sentences, appearance (same as the PC, light or dark), and keyboard shortcuts |
 
 ### Your microphone
 
@@ -55,7 +55,7 @@ Press "My microphone" to turn it on. Your speech is then translated too, shown w
 - **It is always off at first.** The tool does not remember that you turned it on, so it is off again each time you open the page.
 - **Your voice is captured even while you are muted in Teams.** Words you say to yourself, or people near you, may be captured too. Turn it off when you do not need it.
 - The microphone is open only while translation is running. Pausing, stopping or turning it off closes it. While it is on, the small window shows "Mic on".
-- The tool assumes that you speak the target language (such as Japanese) and translates it into the meeting language. If you speak the meeting language, change "I speak" under "Settings".
+- The tool assumes that you speak the target language (such as Japanese) and translates it into the meeting language. If you speak the meeting language, change "I speak" next to the button. You can change it while translating. Only the chosen language is recognized.
 - The first time, you need to allow the microphone and download the data for your language. You may have to press the button twice. Do this before the meeting.
 - Use earphones. With speakers, the microphone picks up the other people and their words may appear twice.
 - Two speech recognizers run at the same time, so the PC works harder. If your PC cannot do this, the microphone turns itself off and the meeting captions continue.

@@ -127,7 +127,8 @@ body.pip .time{display:none}
 .badge.mic{background:none;border:1px solid var(--line);color:var(--sub)}
 .badge.end{background:var(--warnbg);color:var(--warn)}
 body.pip .log{padding-right:54px}
-#mic{margin-left:auto}
+.mybox{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px 12px;align-items:center;margin-left:auto}
+.mybox select{margin-left:4px}
 #mic[aria-pressed=true]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--main);margin-right:7px}
 #micNote{flex:1 1 100%;font-size:13px;color:var(--warn)}
 body.pip:has(.badge:not([hidden])) .log{padding-right:108px}
@@ -157,13 +158,12 @@ body.slim .row{padding:0;margin:0;background:none}
       <button id="hold" hidden></button>
       <button id="go" disabled>Checking…</button>
     </div>
-    <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span><button id="mic" aria-pressed="false"></button><span id="micNote" data-t="micNote" hidden></span></div>
+    <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span><div class="mybox"><label><span data-t="micAs">I speak</span> <select id="micAs"><option value="dst"></option><option value="src"></option></select></label><button id="mic" aria-pressed="false"></button></div><span id="micNote" data-t="micNote" hidden></span></div>
     <div id="msg" role="alert" hidden></div>
     <details class="settings">
       <summary data-t="settings">Settings</summary>
       <div class="row2">
         <label><span data-t="theme">Appearance</span> <select id="theme"><option value="auto"></option><option value="light"></option><option value="dark"></option></select></label>
-        <label><span data-t="micAs">I speak</span> <select id="micAs"><option value="dst"></option><option value="src"></option></select></label>
         <label><input type="checkbox" id="keys"> <span data-t="keys">Keyboard shortcuts</span></label>
         <label><input type="checkbox" id="joinBox"> <span data-t="joinOpt">Join split sentences</span></label>
         <button id="keyBtn" data-t="keyBtn">Show shortcuts</button>
@@ -197,7 +197,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.5.1'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.6.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -762,7 +762,7 @@ let micOn = false, micBusy = false, micOk = false, me = null, lastMic = null, mi
 let micAs = store.get('mic') === 'src' ? 'src' : 'dst'; // 自分が話す言語：翻訳先と同じ（dst）か、会議と同じ（src）
 const micPair = () => micAs === 'src' ? [src, dst] : [dst, src];
 function showMic() {
-  $('mic').textContent = micBusy ? t('micBusy') : t('mic', micOn); $('mic').disabled = micBusy;
+  $('mic').textContent = micBusy ? t('micBusy') : t('mic', micOn); $('mic').disabled = $('micAs').disabled = micBusy;
   $('mic').setAttribute('aria-pressed', micOn); $('micNote').hidden = !micOn;
   $('micAs').options[0].textContent = TX[ui].lang[dst]; $('micAs').options[1].textContent = TX[ui].lang[src]; $('micAs').value = micAs;
   showHold(); showLocal();

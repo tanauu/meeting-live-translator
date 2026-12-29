@@ -380,12 +380,13 @@ const cases = {
     await get(() => { window.old = T.recs.findLast(r => r.lang === 'ja-JP' && r.track); old.emit([['SECRET', false]]); document.getElementById('clear').click(); old.emit([['SECRET', true]]); }); await p.waitForTimeout(300); assert.deepEqual(await all(), []); assert.ok(!(await p.textContent('#log')).includes('SECRET')); assert.ok(await get(() => micOn));
     await p.click('#go'); await p.waitForTimeout(100); assert.ok(!(await mics()).includes('live')); await p.click('#go'); await p.waitForFunction(() => me); assert.ok((await mics()).endsWith('live'));
     // 会議の言語で話すとき
-    await p.click('summary'); await p.selectOption('#micAs', 'src'); await p.waitForFunction(() => me?.conf.langs.join() === 'fr,ja' && me.rec.running); await get(() => me.rec.emit([['bonjour', true]])); assert.equal((await all()).at(-1), '自:fr>ja:bonjour');
+    await p.selectOption('#micAs', 'src'); await p.waitForFunction(() => me?.conf.langs.join() === 'fr,ja' && me.rec.running); await get(() => me.rec.emit([['bonjour', true]])); assert.equal((await all()).at(-1), '自:fr>ja:bonjour');
     // 開き直すと必ずオフ。話す言語だけ覚えている
     await reopen(p, () => micAs === 'src'); assert.equal(await get(() => micOn), false); assert.equal(await get(() => T.ask), 0);
   }],
   async '自分が話す言語の選択肢'(p) {
     const opts = () => p.$$eval('#micAs option', e => e.map(x => x.textContent));
+    assert.ok(await p.isVisible('#micAs')); // 「設定」を開かなくても選べる
     assert.deepEqual(await opts(), ['日本語', '英語']); // 翻訳先、会議の順
     await p.click('#ui'); assert.deepEqual(await opts(), ['Japanese', 'English']); await p.click('#ui');
     await p.selectOption('#src', 'fr'); assert.deepEqual(await opts(), ['日本語', 'フランス語']);
