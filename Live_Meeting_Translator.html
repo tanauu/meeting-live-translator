@@ -188,7 +188,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.4.2'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.4.3'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -487,11 +487,26 @@ const hasMark = (en, lang) => MARK.test(lang === 'en' ? en.replace(/(^|[\s(])(Mr
 // next は次に来た発言
 const goesOn = (en, lang, next = '') => COMMA.test(en) || abbr(en, lang, next) || form(en, lang, 'more');
 const ends = (en, lang, next = '') => !goesOn(en, lang, next) && (END.test(en) || form(en, lang, 'end'));
+// 返事や相づちで始まる発言は、別の人が話し始めたことが多いので、つなぐ条件を厳しくする（話す人の違いそのものはわからない）。
+// 文の途中にも出る語（no time、exactly the same、不是 など）は、後ろが句読点か文末のときだけ返事とみなす
+const CUT = String.raw`(?=\s*(?:[,.!?，。！？、]|$))`;
+const REPLY = {
+  en: new RegExp(String.raw`^(?:(?:yes|yeah|yep|yup|nope|i agree|i disagree|thank you|thanks)\b|(?:okay|ok)\b(?!\s+(?:to|with|for|if)\b)|(?:no|no problem|exactly|sorry|right|sure|correct|absolutely|agreed|got it|i see|of course|sounds good|that's right)${CUT}|(?:no|sorry)\s+(?:i|we|you|it|they|he|she|but|i'm|we're|it's|that's)\b)`, 'i'),
+  ja: new RegExp(String.raw`^(?:はい|いいえ|いえいえ|いや(?![なだ])|なるほど|そうですね|(?:了解|承知)(?:です|しました|いたしました)|(?:わか|分か)りました|すみません|申し訳|ありがとう)`),
+  fr: new RegExp(String.raw`^(?:(?:oui|merci)(?=\W|$)|(?:non|d'accord|exactement|tout à fait|désolée?|pardon|bien sûr)${CUT})`, 'i'),
+  vi: new RegExp(String.raw`^(?:(?:vâng|dạ)(?=\s|[,.!?]|$)|(?:không|đồng ý|đúng rồi|cảm ơn|xin lỗi|được rồi)${CUT})`, 'i'),
+  zh: new RegExp(String.raw`^(?:好的|是的|没错|谢谢|(?:不|不是|对|好|明白|抱歉)${CUT})`),
+};
+// 同じ人の言い直しは、返事とみなさない
+const REDO = /^(?:(?:no|okay|ok|yes|sorry)[\s,.]+)+(?:wait|i mean|i meant|make that|rather|correction)\b|^(?:いや|いえ|すみません)[、\s]*(?:じゃなくて|ではなく|間違え|訂正)|^(?:non|pardon)[\s,.]+je (?:veux|voulais) dire/i;
+function isReply(en, lang) { const x = en.normalize('NFC').replaceAll('’', "'"); return !REDO.test(x) && !!REPLY[lang]?.test(x); }
 let joinOn = store.get('join') !== '0', noJoin = false; // noJoin: 一時停止をはさんだので、次はつながない
 function joinable(en) {
   const x = rows.at(-1), start = live.at ?? performance.now();
   if (!joinOn || noJoin || !x || x.langs !== live.langs || ends(x.en, x.langs[0], en)) return null; // langs は会議と言語ごとに別のもの
-  if (start - x.at > (goesOn(x.en, x.langs[0], en) ? GAP_MORE : x.langs.mark ? GAP : GAP_NO_MARK)) return null;
+  const more = goesOn(x.en, x.langs[0], en), reply = isReply(en, x.langs[0]);
+  if (reply && !more) return null;
+  if (start - x.at > (reply ? GAP_NO_MARK : more ? GAP_MORE : x.langs.mark ? GAP : GAP_NO_MARK)) return null;
   return x.en.length + en.length <= (['zh', 'ja'].includes(x.langs[0]) ? 100 : 240) ? x : null; // 際限なく長くしない
 }
 function commit(en) {

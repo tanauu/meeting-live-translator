@@ -338,6 +338,19 @@ const cases = {
     await p.evaluate(() => { rows.length = 0; delete conf.langs.mark; T.recs[0].emit([['I met Dr. Lee today', true]]); }); assert.ok(!await p.evaluate(() => conf.langs.mark)); // 略語の . は、句読点を付ける認識だという手がかりにしない
     assert.equal(await p.evaluate(() => goesOn('Mr.', 'fr')), false);
   }],
+  '相づちや返事を前の発言につなげない': [{join: true}, async p => {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); let lang = 'en';
+    const say = async (a, b, ms = 0, mark = true) => { await p.evaluate(([a, b, ms, mark, lang]) => { rows.length = 0; conf = {tr: conf.tr, langs: [lang, 'ja']}; conf.langs.mark = mark; resetLive(); T.recs[0].onresult = null; commit(a); rows[0].at -= ms; commit(b); resetLive(); pump(); render(); }, [a, b, ms, mark, lang]); await p.waitForFunction(() => rows.every(x => x.done) && !working); return p.evaluate(() => rows.length); };
+    const A = 'We should release it tomorrow';
+    for (const b of ['No, we need more time.', 'Yes, that works', 'Okay, let us go', 'Exactly.', 'I agree.', 'Sorry, I have a question', 'Thank you.', 'no we need more time', 'yeah sure', 'No', 'Of course.', 'Sounds good.']) assert.equal(await say(A, b), 2, b);
+    // 言い直しと、文の途中の言葉は、これまでどおりつなぐ
+    for (const [a, b] of [[A, 'no, wait, on Friday'], [A, 'sorry, I mean Friday'], [A, 'no I meant Friday'], ['We have', 'no time left'], ['It is', 'exactly the same'], ['We are', 'sorry for the delay'], ['I am not', 'sure we can'], ['It is', 'okay to release'], ['There is', 'no one here'], [A, 'if possible']]) assert.equal(await say(a, b, 700), 1, a + ' / ' + b);
+    // 前が明らかに途中なら、短い間だけつなぐ
+    assert.equal(await say('We should move the', 'sorry, the release', 700), 1); assert.equal(await say('We should move the', 'sorry, the release', 1200), 2); assert.equal(await say('We should move the', 'release', 1200), 1);
+    for (const [l, a, two, one] of [['ja', '明日リリースする予定', ['はい', 'いや、時間が必要', '了解です', 'ありがとうございます'], ['いや、じゃなくて金曜日', 'いやな予感', '了解を得てから']], ['fr', 'On le fait demain matin', ['Oui, bien sûr', 'Non, pas demain', "D'accord."], ['non seulement ici']], ['vi', 'Chúng ta làm ngày mai', ['Vâng, được', 'Không, cần thêm thời gian'], ['không được']], ['zh', '我们明天发布', ['好的', '不，需要时间', '谢谢'], ['不是今天']]]) {
+      lang = l; for (const b of two) assert.equal(await say(a, b), 2, l + ' ' + b); for (const b of one) assert.equal(await say(a, b), 1, l + ' ' + b);
+    }
+  }],
   async '途中の字幕の前半が欠けない'(p) {
     const st = () => p.evaluate(() => [rows.map(x => x.en), live.en]), emit = (l, i) => p.evaluate(([l, i]) => T.recs.at(-1).emit(l, i), [l, i]);
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
