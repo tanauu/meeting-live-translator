@@ -188,7 +188,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.2.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.3.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -465,11 +465,16 @@ const said = x => x.fail || x.ja === '…' ? '' : x.ja;
 // 前の発言が文の終わりでなく、すぐに続きが来たら、同じ行につないで全体を訳し直す。前の訳は先に出ているので、字幕は遅れない
 const GAP = 2000, GAP_NO_MARK = 800; // 続きとみなす間（ミリ秒）。句読点を付けない音声認識では、文の終わりがわからないので短くする
 const END = /[.?!。．？！][\s"'”’」』）)]*$/, MARK = /[.?!。．？！，、](\s|$)|[。？！，、]/;
+// 日本語は「。」が付かなくても、文末の形で見分ける。どちらでもなければ（くだけた話し方など）、間の長さだけで決める
+const JA_MORE = /([はがでとにをの]ですね|[はがでとにをのへもやして]|から|けど|けれど|たら|れば|なら|ため|まで|より|えっと|えーっと|ええと|あのー|そのー)[\s、]*$/;
+const JA_END = /(です|ます|でした|ました|ません|でしょう|ましょう|ください|下さい)(か|よ|ね|よね|かね|よねえ|ねえ)?\s*$/;
+const goesOn = (en, lang) => lang === 'ja' && JA_MORE.test(en);
+const ends = (en, lang) => END.test(en) || lang === 'ja' && !goesOn(en, lang) && JA_END.test(en);
 let joinOn = store.get('join') !== '0', noJoin = false; // noJoin: 一時停止をはさんだので、次はつながない
 function joinable(en) {
   const x = rows.at(-1), start = live.at ?? performance.now();
-  if (!joinOn || noJoin || !x || x.langs !== live.langs || END.test(x.en)) return null; // langs は会議と言語ごとに別のもの
-  if (start - x.at > (x.langs.mark ? GAP : GAP_NO_MARK)) return null;
+  if (!joinOn || noJoin || !x || x.langs !== live.langs || ends(x.en, x.langs[0])) return null; // langs は会議と言語ごとに別のもの
+  if (start - x.at > (x.langs.mark || goesOn(x.en, x.langs[0]) ? GAP : GAP_NO_MARK)) return null;
   return x.en.length + en.length <= (['zh', 'ja'].includes(x.langs[0]) ? 100 : 240) ? x : null; // 際限なく長くしない
 }
 function commit(en) {

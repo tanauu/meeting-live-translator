@@ -288,6 +288,19 @@ const cases = {
     // オフにでき、開き直しても残る
     await p.click('summary'); await p.click('#joinBox'); assert.equal((await add('了')).length, 2); await reopen(p, () => !joinOn && !document.getElementById('joinBox').checked);
   }],
+  '日本語の文末で区切る': [{join: true}, async p => {
+    // 句読点なし。間は 0.8 秒と 2 秒の間（1.2 秒）と、すぐ（0 秒）の 2 通り。[すぐ, 1.2 秒] でつながるか
+    const kind = l => p.evaluate(l => l.map(x => ends(x, 'ja') ? '終' : goesOn(x, 'ja') ? '続' : '?').join(''), l);
+    const end = ['確認しました', '次の議題です', 'いかがでしょうか', '共有してください', 'まだ決まっていません', '問題ありませんでした', 'そうですね', '進めましょう', 'よろしくお願いします', '終わりましたよね', '確認しました。', '本当？'];
+    const on = ['この件なんですが', 'まだ途中ですけど', '間に合わないので', '資料を', '来週の', '東京と', '確認して', 'この件はですね', 'それでですね', '決まりましたら', '思いますが、', '確認しますので', 'ですから', 'えっと'];
+    assert.equal(await kind(end), '終'.repeat(end.length)); assert.equal(await kind(on), '続'.repeat(on.length)); assert.equal(await kind(['行くよ', '来週の火曜日', 'それは無理だ']), '???');
+    assert.deepEqual(await p.evaluate(() => [ends('desu です', 'en'), goesOn('は', 'zh')]), [false, false]); // ほかの言語には当てはめない
+    await p.selectOption('#src', 'ja'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    const say = async (...l) => { await p.evaluate(l => { rows.length = 0; for (const [x, ms] of l) { if (rows.length) rows.at(-1).at -= ms; T.recs[0].emit([[x, true]]); } }, l); await p.waitForFunction(() => rows.every(x => x.done) && !working); return p.evaluate(() => rows.map(x => x.en)); };
+    assert.deepEqual(await say(['確認しました', 0], ['次の議題です', 0], ['来週の火曜日', 0]), ['確認しました', '次の議題です', '来週の火曜日']); // 間が短くても、文が終わっていれば分ける
+    assert.deepEqual(await say(['この件なんですが', 0], ['来週までに', 1200], ['決めたいと思います', 1200], ['いかがですか', 0]), ['この件なんですが来週までに決めたいと思います', 'いかがですか']); // 考えながら話しても 1 文になる
+    assert.deepEqual(await say(['来週の火曜日', 0], ['開始', 1200]), ['来週の火曜日', '開始']); assert.deepEqual(await say(['この件ですが', 0], ['はい', 2500]), ['この件ですが', 'はい']);
+  }],
   async '途中の字幕の前半が欠けない'(p) {
     const st = () => p.evaluate(() => [rows.map(x => x.en), live.en]), emit = (l, i) => p.evaluate(([l, i]) => T.recs.at(-1).emit(l, i), [l, i]);
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
