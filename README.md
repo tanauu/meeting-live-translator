@@ -6,7 +6,7 @@ A single-file tool that turns the speech in Teams and other online meetings into
 Meeting and target languages: English, French, Vietnamese, Chinese (Mandarin, Simplified) and Japanese (default: English → Japanese).
 It works with earphones on: it captures the sound your PC plays, not the microphone.
 
-- No installation and no API key. Just open `index.html` in Chrome.
+- No installation and no API key. Just open `Live_Meeting_Translator.html` in Chrome.
 - Speech recognition and translation both run **on your PC**, using features built into Chrome. Meeting audio and text are not sent out.
 - Captions can pop out into a small window that stays on top of Teams.
 - Your own voice is not translated, only what the other people say.
@@ -21,7 +21,7 @@ On a Mac, Chrome may not be able to capture the sound of the whole computer. Ope
 
 ## How to use
 
-1. Download [index.html](index.html) ("Download raw file" on GitHub) and open it in Chrome.
+1. Download [Live_Meeting_Translator.html](Live_Meeting_Translator.html) ("Download raw file" on GitHub) and open it in Chrome.
 2. Choose the meeting language and the target language. The first time you use a language, press "Set up" and wait until the button says "Start". You may have to press it twice, once for translation and once for speech recognition. Do this before the meeting.
 3. Press "Start", choose **"Entire screen"**, turn on **"Also share system audio"**, and share.
 4. Press "Pop out captions" and place the small window near Teams.
@@ -33,6 +33,33 @@ Languages are not detected automatically, so switch by hand in mixed-language me
 The languages available for on-device speech recognition depend on your Chrome version and PC. The page tells you if a language is not available.
 
 Chrome says that you are sharing your screen, but only this page receives it. The other people in the meeting do not see it, and the video is not used.
+
+## How it works
+
+The tool connects three features built into Chrome. The tool itself provides the glue between them and the caption screen.
+
+```
+Sound from the PC → 1. Capture → 2. Speech to text → 3. Translation → Captions
+```
+
+| Step | Chrome feature | What it does |
+|---|---|---|
+| 1. Capture | Screen sharing (`getDisplayMedia`) | Receives the sound going to your earphones, inside the PC. The video is not used |
+| 2. Speech to text | Speech recognition (`SpeechRecognition` with `processLocally = true`) | Turns speech into text in the meeting language |
+| 3. Translation | Translation (`Translator`) | Turns that text into the target language |
+
+- **Steps 2 and 3 are AI models that run on your PC.** They are downloaded during the first setup and then run locally. No cloud AI is used, and there is no usage fee.
+- **While someone is speaking, you see a provisional translation (in blue).** When the utterance ends, the whole of it is translated again and fixed. Between languages with different word order, the provisional text can change a lot.
+- **Finished utterances are translated first, in order.** The latest unfinished one is translated only when nothing else is waiting, which helps to keep delays from building up.
+- **If speech recognition stops, for example after silence, it reconnects by itself.** Unfinished speech is kept.
+
+### Limits of accuracy
+
+Use the captions as an aid for following the conversation. Do not rely on them alone for numbers, dates, deadlines or negatives ("will" / "will not").
+
+- Translation sees only the text, not the audio, so a mishearing in step 2 (such as "can" for "can't") is translated as it is. If a translation looks odd, check the original text shown below it.
+- Each utterance is translated separately, without the earlier conversation. Speech with many words like "it" can come out unnatural.
+- The models are small enough to run quickly on a PC, so they are weaker with technical terms and subtle wording.
 
 ## Troubleshooting
 
@@ -46,10 +73,13 @@ Chrome says that you are sharing your screen, but only this page receives it. Th
 
 ## How meeting content is handled
 
-- What people say is kept in memory only while the page is open. It is not written to `index.html` or to Chrome's saved data.
+- What people say is kept in memory only while the page is open. It is not written to `Live_Meeting_Translator.html` or to Chrome's saved data.
 - The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the text size are kept.
 - The page is not allowed to connect to anything outside (Content-Security-Policy). This does not cover Chrome's own traffic, such as downloading the language data.
 - Speech recognition always runs on the PC. There is no option to use cloud speech recognition.
+- Spell check and writing suggestions are turned off in the terms box. With Chrome's enhanced spell check, typed text would be sent to Google.
+- Chrome's "Translate this page" is turned off as well, so that captions are not sent to Google.
+- Chrome extensions may be able to read the page, and this tool cannot stop them. Keep "Allow access to file URLs" off for your extensions.
 - The file made by "Save" contains the full text and is not encrypted. Be careful where you keep it.
 - Do not save the page with Ctrl+S. The captions on screen would be included in the HTML.
 - If you share your own screen in the meeting, other people may see the captions.

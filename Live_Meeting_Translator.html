@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" translate="no">
 <head>
 <meta charset="utf-8">
 <!-- このページからの外部通信をすべて禁止する（中に書いたスクリプトとスタイルだけを許す） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<!-- Chrome の「ページを翻訳」を止める。使うと、画面の字幕が Google に送られるため -->
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Live Meeting Translator</title>
 <style id="css">
@@ -60,7 +62,8 @@ body.pip .time{display:none}
   <details class="settings">
     <summary data-t="settings">Settings</summary>
     <label><span data-t="terms"></span>
-      <textarea id="terms" autocomplete="off" rows="2"></textarea></label>
+      <!-- 拡張スペルチェックや入力候補の機能に、入力した文字を渡さない -->
+      <textarea id="terms" autocomplete="off" spellcheck="false" writingsuggestions="false" rows="2"></textarea></label>
   </details>
   <div class="log" id="log" tabindex="0" data-a="log" aria-label="Captions"></div>
 </main>
@@ -170,8 +173,8 @@ function setUi(k) {
 }
 function applyFs() {
   for (const d of [document, pipWin?.document]) d?.documentElement.style.setProperty('--fs', fs + 'px');
-  store.set('fs', fs);
 }
+function changeFs(d) { fs = Math.min(48, Math.max(12, fs + d)); store.set('fs', fs); applyFs(); render(); }
 function makeRow(root, cls) {
   const d = root.ownerDocument, el = d.createElement('div'), o = {el};
   el.className = cls;
@@ -393,9 +396,10 @@ for (const id of ['src', 'dst']) for (const k in LANGS) $(id).add(new Option('',
 if (LANGS[store.get('src')] && LANGS[store.get('dst')] && store.get('src') !== store.get('dst')) { src = store.get('src'); dst = store.get('dst'); }
 $('src').value = src; $('dst').value = dst;
 $('src').onchange = $('dst').onchange = changeLang;
-try { localStorage.removeItem('terms'); } catch {} // 前の版が PC に残した用語を消す
-$('plus').onclick = () => { fs = Math.min(48, fs + 2); applyFs(); render(); };
-$('minus').onclick = () => { fs = Math.max(12, fs - 2); applyFs(); render(); };
+// 前の版が PC に残した用語を消す。起動時の書き込みは、これ以外にしない（Chrome が起動直後に保存データを空と返すことがあり、上書きで設定を失うため）
+if (store.get('terms') !== undefined) try { localStorage.removeItem('terms'); } catch {}
+$('plus').onclick = () => changeFs(2);
+$('minus').onclick = () => changeFs(-2);
 $('clear').onclick = () => {
   if (!confirm(t('confirmClear'))) return;
   rows.length = queue.length = 0;
@@ -416,7 +420,7 @@ $('pip').onclick = async () => {
   if (pipWin) { pipWin.close(); return; }
   try { pipWin = await documentPictureInPicture.requestWindow({width: 640, height: 220}); } catch (e) { setMsg('pipFail', e.message); return; }
   const d = pipWin.document;
-  d.title = t('pipTitle'); d.documentElement.lang = ui; d.head.append(d.importNode($('css'), true));
+  d.title = t('pipTitle'); d.documentElement.lang = ui; d.documentElement.translate = false; d.head.append(d.importNode($('css'), true));
   d.body.className = 'pip';
   const root = d.createElement('div'); root.className = 'log'; d.body.append(root);
   const v = {root, els: [], live: null};

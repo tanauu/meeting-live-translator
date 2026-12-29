@@ -1,7 +1,7 @@
-// index.html を本物の Chromium で開いて動きを確かめる。
+// Live_Meeting_Translator.html を本物の Chromium で開いて動きを確かめる。
 // 音声認識と翻訳は偽物に差し替える（モデルのダウンロードが要るため）。認識や翻訳の品質は確かめていない。
-const {chromium} = require('playwright'), path = require('path'), assert = require('assert'), fs = require('fs');
-const url = 'file://' + path.resolve(__dirname, '../index.html');
+const {chromium} = require('playwright'), path = require('path'), assert = require('assert'), fs = require('fs'), os = require('os');
+const url = 'file://' + path.resolve(__dirname, '../Live_Meeting_Translator.html');
 const mock = o => {
   try { if (!o.en) localStorage.ui ??= 'ja'; } catch {} // 多くのテストは日本語表示で確かめる。en: true は初期状態（英語）
   // 本物と同じく、ダウンロードの開始にはクリックが要り、1 回のクリックで 1 つしか始められない
@@ -21,6 +21,12 @@ const mock = o => {
     if (o.noAudio) return new MediaStream();
     const c = new AudioContext(), d = c.createMediaStreamDestination(), s = c.createOscillator(); s.connect(d); s.start(); return d.stream;
   };
+};
+// 開き直して、記憶した設定で開くかを見る。Chrome は再読み込み直後に保存データを空と返すことがまれにあり、
+// その場合も次に開けば戻る（起動時に上書きしないこと）。保存されていなければ、何度開いても合わずに失敗する。
+const reopen = async (p, ok) => {
+  for (let i = 0; i < 5; i++) { await p.reload(); await p.waitForSelector('#go:enabled'); if (await p.evaluate(ok)) return; }
+  assert.fail('設定が記憶されていない: ' + await p.evaluate(() => JSON.stringify({...localStorage})));
 };
 const cases = {
   async '確定と途中の表示・順番'(p) {
@@ -69,14 +75,15 @@ const cases = {
     await p.waitForFunction(() => [...document.querySelectorAll('.row:not(.live) .ja')].map(x => x.textContent).join() === 'JA:slow done,JA:half,fr>ja:bonjour');
     assert.match(await p.textContent('#st'), /フランス語→日本語/);
   },
-  async '言語の選択（入れ替え・記憶）'(p) {
+  '言語の選択（入れ替え・記憶）': [{profile: true, en: true}, async p => {
+    assert.equal(await p.evaluate(() => localStorage.length), 0); // 起動しただけでは何も書き込まない
     await p.selectOption('#src', 'vi'); await p.waitForSelector('#go:enabled');
     await p.selectOption('#dst', 'vi'); await p.waitForSelector('#go:enabled');
     assert.deepEqual([await p.inputValue('#src'), await p.inputValue('#dst')], ['ja', 'vi']);
-    await p.reload(); await p.waitForSelector('#go:enabled');
-    assert.deepEqual([await p.inputValue('#src'), await p.inputValue('#dst')], ['ja', 'vi']);
+    await p.click('#plus');
+    await reopen(p, () => document.getElementById('src').value === 'ja' && document.getElementById('dst').value === 'vi' && document.documentElement.style.getPropertyValue('--fs') === '22px');
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); assert.equal(await p.evaluate(() => T.recs[0].lang), 'ja-JP');
-  },
+  }],
   '使えない言語・未準備の言語へ会議中に切り替え': [{noLang: 'vi-VN', dlLang: 'fr'}, async p => {
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
     await p.selectOption('#src', 'vi'); await p.waitForSelector('#msg:visible'); assert.match(await p.textContent('#msg'), /ベトナム語の音声認識が使えません/);
@@ -99,6 +106,12 @@ const cases = {
     await p.evaluate(() => T.recs[1].emit([['new', true]])); await p.waitForFunction(() => document.querySelector('.ja').textContent === 'JA:new');
     assert.equal(await p.locator('.row:not(.live)').count(), 1);
   },
+  async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input, [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);
+    assert.deepEqual(await p.evaluate(() => [document.documentElement.translate, document.querySelector('meta[name=google]').content]), [false, 'notranslate']);
+    await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.log'));
+    assert.equal(await p.evaluate(() => documentPictureInPicture.window.document.documentElement.translate), false);
+  },
   async '用語を残さず、外部通信もできない'(p) {
     await p.evaluate(() => localStorage.setItem('terms', 'OLD')); await p.reload(); await p.waitForSelector('#go:enabled');
     await p.click('summary'); assert.equal(await p.inputValue('#terms'), ''); await p.fill('#terms', 'SECRET'); await p.press('#terms', 'Tab');
@@ -106,7 +119,7 @@ const cases = {
     await p.reload(); assert.equal(await p.inputValue('#terms'), '');
     assert.equal(await p.evaluate(() => new Promise(r => { addEventListener('securitypolicyviolation', e => r(e.effectiveDirective)); fetch('https://example.com/').catch(() => {}); setTimeout(() => r('なし'), 2000); })), 'connect-src');
   },
-  '初めは英語表示で、日本語に切り替えられる': [{en: true, noLang: 'vi-VN'}, async p => {
+  '初めは英語表示で、日本語に切り替えられる': [{en: true, noLang: 'vi-VN', profile: true}, async p => {
     const ja = () => p.evaluate(() => (document.querySelector('.app').innerText.replace('日本語', '') + [...document.querySelectorAll('[aria-label]')].map(e => e.ariaLabel)).match(/[ぁ-んァ-ヶ一-龥]+/g));
     assert.equal(await p.title(), 'Live Meeting Translator'); await p.click('summary'); assert.equal(await ja(), null);
     await p.selectOption('#src', 'vi'); await p.waitForSelector('#msg:visible'); assert.match(await p.textContent('#msg'), /speech recognition for Vietnamese is not available/);
@@ -114,7 +127,7 @@ const cases = {
     await p.click('#ui'); await p.selectOption('#src', 'en'); await p.click('#go:enabled'); await p.waitForFunction(() => T.recs[0]?.track);
     assert.match(await p.textContent('#st'), /^Translating English → Japanese/); assert.equal(await p.textContent('#go'), 'Stop');
     await p.click('#ui'); assert.match(await p.textContent('#st'), /英語→日本語に翻訳中/); assert.equal(await p.evaluate(() => T.recs.length), 1);
-    await p.click('#go'); await p.reload(); await p.waitForSelector('#go:enabled'); assert.equal(await p.textContent('#go'), '開始');
+    await p.click('#go'); await reopen(p, () => document.getElementById('go').textContent === '開始');
   }],
   '英語と日本語で文言がそろっている': [{en: true}, async p => {
     const [a, b] = await p.evaluate(() => ['en', 'ja'].map(k => Object.entries(TX[k]).flatMap(([n, v]) => [n + ':' + typeof v, ...(typeof v === 'object' ? Object.keys(v).map(x => n + '.' + x) : [])]).sort()));
@@ -152,15 +165,18 @@ const cases = {
   }],
 };
 (async () => {
-  const b = await chromium.launch({channel: 'chromium', ignoreDefaultArgs: ['--mute-audio'], args: ['--auto-select-tab-capture-source-by-title=TONE', '--autoplay-policy=no-user-gesture-required']});
+  const launch = {channel: 'chromium', ignoreDefaultArgs: ['--mute-audio'], args: ['--auto-select-tab-capture-source-by-title=TONE', '--autoplay-policy=no-user-gesture-required']};
+  const b = await chromium.launch(launch);
   let ng = 0;
   const [k, n] = (process.argv[2] || '1/1').split('/').map(Number); // 例: 1/3 で、3 つに分けた 1 つ目だけ
   for (const [name, c] of Object.entries(cases).filter((_, i) => i % n === k - 1)) {
-    const [opt, fn] = Array.isArray(c) ? c : [{}, c], ctx = await b.newContext(), p = await ctx.newPage(), errs = [];
+    const [opt, fn] = Array.isArray(c) ? c : [{}, c], 
+      // 設定の記憶は、実際の使い方と同じ通常のプロファイルで確かめる
+      dir = opt.profile && fs.mkdtempSync(path.join(os.tmpdir(), 'lmt-')), ctx = dir ? await chromium.launchPersistentContext(dir, launch) : await b.newContext(), p = await ctx.newPage(), errs = [];
     p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message));
     try { await p.addInitScript(mock, opt); await p.goto(url); await p.waitForFunction(() => !/確認中|Checking/.test(document.getElementById('go').textContent)); await fn(p, ctx); assert.deepEqual(errs, []); console.log('OK  ' + name); }
     catch (e) { ng++; console.log('NG  ' + name + '\n    ' + e.message); }
-    await ctx.close();
+    await ctx.close(); if (dir) fs.rmSync(dir, {recursive: true, force: true});
   }
   await b.close(); console.log(ng ? `${ng} 件失敗` : 'すべて OK'); process.exit(ng ? 1 : 0);
 })();
