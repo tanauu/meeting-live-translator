@@ -255,6 +255,39 @@ const cases = {
     assert.ok(b.changes <= a.changes * 1.5 && b.reads <= a.reads * 1.5, JSON.stringify([a, b])); assert.ok(b.ms < 50, `${b.ms} ms`); assert.ok(b.shown <= 251); assert.match(b.last, /^JA:done/);
     const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save').then(() => p.click('#saveYes'))]); assert.equal(fs.readFileSync(await d.path(), 'utf8').match(/^\ufeff?\[/gm).length, 1200);
   },
+  '途中で切れた文をつなぐ': [{join: true, profile: true}, async p => {
+    const emit = l => p.evaluate(l => T.recs.at(-1).emit(l), l), idle = () => p.waitForFunction(() => rows.every(x => x.done) && !working && !queue.length), ja = () => p.evaluate(() => rows.map(x => x.ja));
+    const ago = ms => p.evaluate(ms => { rows.at(-1).at -= ms; }, ms), add = async (...l) => { for (const x of l) await emit([[x, true]]); await idle(); return ja(); }, wipe = () => p.evaluate(() => { rows.length = 0; render(); });
+    const shown = () => p.evaluate(() => [document, documentPictureInPicture.window.document].map(d => [...d.querySelectorAll('.row:not(.live)')].map(e => e.querySelector('.ja').textContent + '/' + e.querySelector('.en').textContent).join()));
+    p.on('dialog', d => d.accept());
+    await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.log')); await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    // 句読点がまだ出ていない：間が短いときだけつなぐ
+    assert.deepEqual(await add('we should move the release', 'to February'), ['JA:we should move the release to February']);
+    await ago(1200); assert.equal((await add('next topic')).length, 2); await wipe();
+    // 句読点が付く認識：文の終わりで切り、途中なら少し長い間でもつなぐ
+    assert.deepEqual(await add('It is done.', 'We should move'), ['JA:It is done.', 'JA:We should move']);
+    await ago(1200); assert.deepEqual(await add('the release.', 'OK?', '"Yes."', 'Then'), ['JA:It is done.', 'JA:We should move the release.', 'JA:OK?', 'JA:"Yes."', 'JA:Then']);
+    assert.equal((await shown())[0], (await shown())[1]); assert.match((await shown())[0], /JA:We should move the release\.\/We should move the release\./); // 本体にも小窓にも、原文も訳も出る
+    await ago(2500); assert.equal((await add('late')).length, 6); // 間が長い
+    assert.equal((await add('x'.repeat(230), 'y'.repeat(20))).length, 7); await wipe(); // 長くなりすぎる
+    // 話し始めで間を測る（長い続きでも、つながる）
+    await add('First part'); await emit([['second', false]]); await ago(1500); await p.evaluate(() => { live.at -= 1500; }); assert.deepEqual(await add('second part.'), ['JA:First part second part.']);
+    // 訳している間に続きが来ても、前半だけの訳で確定しない。前の訳は、訳し直す間も残る
+    await wipe(); await emit([['slow one', true]]); await p.waitForTimeout(60); await emit([['two', true]]); await p.waitForTimeout(260); assert.equal(await p.evaluate(() => rows[0].done), false); await idle(); assert.deepEqual(await ja(), ['JA:slow one two']);
+    await wipe(); await add('slow A'); await emit([['B', true]]); assert.match((await shown())[0], /^JA:slow A\/slow A B$/);
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save').then(() => p.click('#saveYes'))]); assert.match(fs.readFileSync(await d.path(), 'utf8'), /JA:slow A B\r\nslow A B/); // 保存は、つないだ訳を待つ
+    // つないだ文の翻訳に失敗しても、前の訳は残る。次の続きも訳せる
+    await wipe(); await add('good'); await p.evaluate(() => { const f = rows[0].tr.translate; window.bad = true; rows[0].tr.translate = async s => { if (bad) throw new Error('fake'); return f(s); }; }); assert.match((await add('more'))[0], /^JA:good （翻訳できませんでした）$/);
+    await p.evaluate(() => { bad = false; }); assert.deepEqual(await add('end.'), ['JA:good more end.']);
+    // 音声認識のつなぎ直しをまたいでもつなぐ。一時停止・消去・言語の切り替え・次の会議ではつながない
+    await wipe(); await emit([['cut', false]]); await p.evaluate(() => T.recs[0].onend()); await p.waitForFunction(() => T.recs[1]?.track); assert.deepEqual(await add('off here.'), ['JA:cut off here.']);
+    await add('before'); await p.click('#hold'); await p.waitForFunction(() => session.idle); await p.click('#hold'); await p.waitForFunction(() => T.recs[2]?.track); assert.equal((await add('after')).length, 3);
+    await p.selectOption('#src', 'zh'); await p.waitForFunction(() => T.recs[3]?.track); assert.equal((await add('我们应该')).length, 4); assert.equal((await add('改时间。')).at(-1), 'zh>ja:我们应该改时间。'); // 中国語は空白を入れない
+    await add('然后'); await p.click('#go'); await p.click('#go'); await p.waitForFunction(() => T.recs[4]?.track); assert.equal((await add('新的')).length, 6);
+    await p.click('#clear'); await p.waitForFunction(() => T.recs[5]?.track); assert.deepEqual(await add('完'), ['zh>ja:完']);
+    // オフにでき、開き直しても残る
+    await p.click('summary'); await p.click('#joinBox'); assert.equal((await add('了')).length, 2); await reopen(p, () => !joinOn && !document.getElementById('joinBox').checked);
+  }],
   async '途中の字幕の前半が欠けない'(p) {
     const st = () => p.evaluate(() => [rows.map(x => x.en), live.en]), emit = (l, i) => p.evaluate(([l, i]) => T.recs.at(-1).emit(l, i), [l, i]);
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
@@ -433,7 +466,7 @@ const cases = {
       // 設定の記憶は、実際の使い方と同じ通常のプロファイルで確かめる
       dir = opt.profile && fs.mkdtempSync(path.join(os.tmpdir(), 'lmt-')), ctx = dir ? await chromium.launchPersistentContext(dir, launch) : await b.newContext(), p = await ctx.newPage(), errs = [];
     p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message));
-    try { await p.addInitScript(mock, opt); await p.goto(url); await p.waitForFunction(() => !/確認中|Checking/.test(document.getElementById('go').textContent)); await fn(p, ctx); assert.deepEqual(errs, []); console.log('OK  ' + name); }
+    try { await p.addInitScript(mock, opt); await p.goto(url); await p.waitForFunction(() => !/確認中|Checking/.test(document.getElementById('go').textContent)); if (!opt.join) await p.evaluate(() => { joinOn = false; }); await fn(p, ctx); assert.deepEqual(errs, []); console.log('OK  ' + name); }
     catch (e) { ng++; console.log('NG  ' + name + '\n    ' + e.message); }
     await ctx.close(); if (dir) fs.rmSync(dir, {recursive: true, force: true});
   }

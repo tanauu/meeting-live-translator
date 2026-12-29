@@ -57,7 +57,7 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-v
 .settings label{display:block;margin-top:8px}
 .settings .row2{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-top:8px}
 .settings .row2 label{margin:0;display:inline-flex;align-items:center;gap:8px}
-#keys{width:16px;height:16px;margin:0;accent-color:var(--main)}
+.row2 [type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--main)}
 textarea{display:block;width:100%;margin-top:6px;font:inherit;background:var(--sunk);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 /* 字幕 */
 .panel{flex:1;min-height:180px;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
@@ -156,6 +156,7 @@ body.slim .row{padding:0;margin:0;background:none}
       <div class="row2">
         <label><span data-t="theme">Appearance</span> <select id="theme"><option value="auto"></option><option value="light"></option><option value="dark"></option></select></label>
         <label><input type="checkbox" id="keys"> <span data-t="keys">Keyboard shortcuts</span></label>
+        <label><input type="checkbox" id="joinBox"> <span data-t="joinOpt">Join split sentences</span></label>
         <button id="keyBtn" data-t="keyBtn">Show shortcuts</button>
       </div>
     <label><span data-t="terms"></span>
@@ -187,7 +188,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.1.2'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.2.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -202,7 +203,7 @@ let local = {opt: null}, need = null; // need: ダウンロードが要るもの
 /* ---------- 画面の文言（英語・日本語） ---------- */
 const TX = {
   en: {
-    theme: 'Appearance', themes: {auto: 'Same as the PC', light: 'Light', dark: 'Dark'}, keys: 'Keyboard shortcuts', keyBtn: 'Show shortcuts', close: 'Close', keyTip: k => `Shortcut: ${k}`,
+    joinOpt: 'Join split sentences', theme: 'Appearance', themes: {auto: 'Same as the PC', light: 'Light', dark: 'Dark'}, keys: 'Keyboard shortcuts', keyBtn: 'Show shortcuts', close: 'Close', keyTip: k => `Shortcut: ${k}`,
     keyList: [['P', 'Pause / resume'], ['Shift + S', 'Start / stop'], ['W', 'Open / close the small window'], ['T', 'Translation only'], ['C', 'Compact mode'], ['+  −', 'Text size'], ['Ctrl + S', 'Save (asks first)'], ['?', 'Show this list']],
     keyNote: 'They work while this page or the small window is selected. They do not work while you are typing in Teams.\nIn the small window, you can use P, Shift + S (stop only), W, T, C, + and −.',
     title: 'Live Meeting Translator', other: '日本語', lang: {en: 'English', fr: 'French', vi: 'Vietnamese', zh: 'Chinese', ja: 'Japanese'},
@@ -239,7 +240,7 @@ const TX = {
     switchFail: e => `Could not switch languages: ${e}`, confirmClear: 'Clear all captions on screen?', checkFail: e => `Something went wrong while checking: ${e}`
   },
   ja: {
-    theme: '画面の色', themes: {auto: 'PC の設定に合わせる', light: 'ライト', dark: 'ダーク'}, keys: 'キーボードショートカット', keyBtn: 'ショートカット一覧', close: '閉じる', keyTip: k => `ショートカット：${k}`,
+    joinOpt: '途中で切れた文をつなぐ', theme: '画面の色', themes: {auto: 'PC の設定に合わせる', light: 'ライト', dark: 'ダーク'}, keys: 'キーボードショートカット', keyBtn: 'ショートカット一覧', close: '閉じる', keyTip: k => `ショートカット：${k}`,
     keyList: [['P', '一時停止・再開'], ['Shift + S', '開始・停止'], ['W', '小窓を出す・閉じる'], ['T', '訳文だけ'], ['C', 'コンパクトモード'], ['+  −', '文字の大きさ'], ['Ctrl + S', '保存（確認が出る）'], ['?', 'この一覧を出す']],
     keyNote: 'このページか小窓を選んでいるときに使えます。Teams を操作している間は効きません。\n小窓では P、Shift + S（停止だけ）、W、T、C、+、− が使えます。',
     title: '会議リアルタイム翻訳', other: 'English', lang: {en: '英語', fr: 'フランス語', vi: 'ベトナム語', zh: '中国語', ja: '日本語'},
@@ -407,7 +408,7 @@ function render() {
     const r = v.root, keep = v === views[0] ? KEEP : KEEP_PIP, stick = r.scrollHeight - r.scrollTop - r.clientHeight < 60;
     if (!v.live || v.from + v.els.length > rows.length) build(v, keep);
     for (let i = v.from + v.els.length; i < rows.length; i++) v.els.push(addRow(v, i, v.live.el));
-    for (const x of changed) { const o = rows[x.i] === x && v.els[x.i - v.from]; if (o) o.ja.textContent = x.ja; } // 消去された発言は無視する
+    for (const x of changed) { const o = rows[x.i] === x && v.els[x.i - v.from]; if (o) { o.ja.textContent = x.ja; o.en.textContent = x.en; } } // 消去された発言は無視する
     if (stick && v.els.length > keep * 1.25) { // 少しずつではなく、まとめて外す。上に戻って読んでいる間は外さない
       const n = v.els.length - keep;
       for (const o of v.els.splice(0, n)) o.el.remove();
@@ -442,9 +443,13 @@ async function pump() {
   try {
     for (;;) {
       if (queue.length) {
-        const x = queue.shift();
-        try { x.ja = await translate(x.tr, x.en); } catch (e) { x.ja = t('rowFail'); console.error(e); }
-        x.done = true; changed.push(x);
+        const x = queue.shift(), en = x.en;
+        let ja = '', fail = false;
+        try { ja = await translate(x.tr, en); } catch (e) { fail = true; console.error(e); }
+        if (x.en === en) { // 訳している間に続きがつながったら、この訳は使わない（つないだ文が、もう一度 queue に入っている）
+          x.ja = fail ? (x.joined ? said(x) + ' ' : '') + t('rowFail') : ja; // つなぐ前の訳は消さない
+          x.fail = fail; x.done = true; changed.push(x);
+        }
       } else if (live.en && live.en !== liveDone) {
         const cur = live, en = live.en;
         liveDone = en;
@@ -454,13 +459,33 @@ async function pump() {
     }
   } finally { working = false; }
 }
-function join(a, b) { return a && b && !/\s$/.test(a) && !/^\s/.test(b) && !['zh', 'ja'].includes(live.langs[0]) ? a + ' ' + b : a + b; }
+function join(a, b, lang = live.langs[0]) { return a && b && !/\s$/.test(a) && !/^\s/.test(b) && !['zh', 'ja'].includes(lang) ? a + ' ' + b : a + b; }
+const said = x => x.fail || x.ja === '…' ? '' : x.ja;
+// 文の途中で切れた発言をつなぐ：音声認識は、話の途中の間でも発言を区切る。別々に訳すと崩れるので、
+// 前の発言が文の終わりでなく、すぐに続きが来たら、同じ行につないで全体を訳し直す。前の訳は先に出ているので、字幕は遅れない
+const GAP = 2000, GAP_NO_MARK = 800; // 続きとみなす間（ミリ秒）。句読点を付けない音声認識では、文の終わりがわからないので短くする
+const END = /[.?!。．？！][\s"'”’」』）)]*$/, MARK = /[.?!。．？！，、](\s|$)|[。？！，、]/;
+let joinOn = store.get('join') !== '0', noJoin = false; // noJoin: 一時停止をはさんだので、次はつながない
+function joinable(en) {
+  const x = rows.at(-1), start = live.at ?? performance.now();
+  if (!joinOn || noJoin || !x || x.langs !== live.langs || END.test(x.en)) return null; // langs は会議と言語ごとに別のもの
+  if (start - x.at > (x.langs.mark ? GAP : GAP_NO_MARK)) return null;
+  return x.en.length + en.length <= (['zh', 'ja'].includes(x.langs[0]) ? 100 : 240) ? x : null; // 際限なく長くしない
+}
 function commit(en) {
   en = en.trim();
   if (!en) return;
-  const x = {t: new Date().toLocaleTimeString('ja-JP'), en, ja: live.ja || '…', tr: live.tr, langs: live.langs}; // 確定の訳ができるまで、途中の訳を出しておく
-  live.ja = '';
-  rows.push(x); queue.push(x);
+  let x = joinable(en);
+  if (x) {
+    x.en = join(x.en, en); x.ja = join(said(x), live.ja, x.langs[1]) || '…';
+    x.joined = true; x.done = x.fail = false; changed.push(x);
+  } else {
+    x = {t: new Date().toLocaleTimeString('ja-JP'), en, ja: live.ja || '…', tr: live.tr, langs: live.langs}; // 確定の訳ができるまで、途中の訳を出しておく
+    rows.push(x);
+  }
+  if (MARK.test(en)) x.langs.mark = true; // この言語の認識は、句読点を付ける
+  x.at = performance.now(); live.ja = ''; noJoin = false;
+  if (!queue.includes(x)) queue.push(x);
 }
 // 発言の言語と翻訳機は、選択欄ではなく、その音声認識を始めたときのもの（conf）に合わせる。
 // 言語を変えた後に、前の言語の言葉が遅れて届いても、取り違えないように
@@ -559,7 +584,7 @@ function pause(s) {
   try { s.rec.stop(); } catch {}
 }
 function resume(s) {
-  s.paused = false; showRun();
+  s.paused = false; noJoin = true; showRun();
   if (s.idle) { s.idle = false; s.track.enabled = true; listen(s); }
 }
 function rest(s) { s.idle = true; s.track.enabled = false; } // 止まっている間は、音も受け取らない
@@ -593,6 +618,7 @@ function listen(s) {
     }
     if (fin) resetLive(mine);
     live.en = interim.trim();
+    if (live.en) live.at ??= performance.now(); // 話し始めた時刻
     render(); pump();
   };
   r.onerror = e => {
@@ -773,6 +799,8 @@ let byMouse = false;
 addEventListener('pointerdown', () => { byMouse = true; }, true);
 addEventListener('keydown', () => { byMouse = false; }, true);
 addEventListener('change', e => { if (byMouse && e.target.matches('select')) e.target.blur(); });
+$('joinBox').checked = joinOn;
+$('joinBox').onchange = () => { joinOn = $('joinBox').checked; store.set('join', joinOn ? '1' : '0'); };
 $('theme').onchange = () => { theme = $('theme').value; store.set('theme', theme); applyTheme(); };
 $('keys').onchange = () => { keysOn = $('keys').checked; store.set('keys', keysOn ? '1' : '0'); setUi(ui); };
 $('keyBtn').onclick = () => $('help').showModal();

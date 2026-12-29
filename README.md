@@ -45,7 +45,7 @@ Chrome says that you are sharing your screen, but only this page receives it. Th
 | Save | Saves the original and translated text as a text file, after asking you to confirm |
 | Clear | Deletes all captions. Captions from the last meeting stay on screen, and go into the next saved file, until you press this or close the page |
 | A− / A+ | Changes the text size |
-| Settings | Frequent terms and names, appearance (same as the PC, light or dark), and keyboard shortcuts |
+| Settings | Frequent terms and names, joining split sentences, appearance (same as the PC, light or dark), and keyboard shortcuts |
 
 ### Good to know
 
@@ -88,6 +88,7 @@ Sound from the PC → 1. Capture → 2. Speech to text → 3. Translation → Ca
 
 - **Steps 2 and 3 are AI models that run on your PC.** They are downloaded during the first setup and then run locally. No cloud AI is used, and there is no usage fee.
 - **While someone is speaking, you see a provisional translation (in color).** When the utterance ends, the whole of it is translated again and fixed. Between languages with different word order, the provisional text can change a lot.
+- **Sentences that were cut in the middle are joined and translated again.** Speech recognition can end an utterance at a short pause. If the last one did not end a sentence and more speech follows at once, both go into the same line and are translated as a whole, so a translation can change after it appears. The tool cannot tell speakers apart, so words from two people may be joined. You can turn this off under "Settings".
 - **Finished utterances are translated first, in order.** The latest unfinished one is translated only when nothing else is waiting, which helps to keep delays from building up.
 - **If speech recognition stops, for example after silence, it reconnects by itself.** Unfinished speech is kept.
 - **If a translation does not come back within 10 seconds, it is skipped.** That line says so, and the next one is translated.
@@ -97,7 +98,7 @@ Sound from the PC → 1. Capture → 2. Speech to text → 3. Translation → Ca
 Use the captions as an aid for following the conversation. Do not rely on them alone for numbers, dates, deadlines or negatives ("will" / "will not").
 
 - Translation sees only the text, not the audio, so a mishearing in step 2 (such as "can" for "can't") is translated as it is. If a translation looks odd, check the original text shown below it.
-- Each utterance is translated separately, without the earlier conversation. Speech with many words like "it" can come out unnatural.
+- Each sentence is translated separately, without the earlier conversation. Speech with many words like "it" can come out unnatural.
 - The models are small enough to run quickly on a PC, so they are weaker with technical terms and subtle wording.
 
 ## Processing status and version
@@ -127,7 +128,7 @@ Chrome's own traffic, such as downloading models, is not covered by this display
 ## How meeting content is handled
 
 - What people say is kept in memory only while the page is open. It is not written to `Live_Meeting_Translator.html` or to Chrome's saved data.
-- The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the display settings (text size, translation only, compact mode, appearance, shortcuts on or off) are kept.
+- The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the display settings (text size, translation only, compact mode, appearance, joining sentences and shortcuts on or off) are kept.
 - The page is not allowed to connect to anything outside (Content-Security-Policy). This does not cover Chrome's own traffic, such as downloading the language data.
 - Speech recognition always runs on the PC. There is no option to use cloud speech recognition.
 - Spell check and writing suggestions are turned off in the terms box. With Chrome's enhanced spell check, typed text would be sent to Google.
