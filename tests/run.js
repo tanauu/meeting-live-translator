@@ -125,7 +125,7 @@ const cases = {
     await p.click('#only'); assert.deepEqual(await shown('.en'), [2, 2]); await p.click('#only'); assert.deepEqual(await shown('.en'), [0, 0]);
     p.on('dialog', x => x.accept()); await p.click('#go'); await reopen(p, () => document.body.classList.contains('only'));
   }],
-  '小窓の 1 行モード': [{profile: true, en: true}, async p => {
+  '小窓の コンパクトモード': [{profile: true, en: true}, async p => {
     const shown = () => p.evaluate(() => [...documentPictureInPicture.window.document.querySelectorAll('.time, .ja, .en, .empty')].filter(e => e.getClientRects().length).map(e => e.textContent));
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
     await p.click('#slim'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.empty')); // 閉じていれば開く

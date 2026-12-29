@@ -21,7 +21,7 @@ h1{font-size:17px;font-weight:650;margin:0 auto 0 0;display:flex;align-items:cen
 h1 svg{width:30px;height:30px;color:var(--main)}
 h2{font-size:14px;font-weight:600;margin:0 auto 0 0;color:var(--sub)}
 button,select{font:inherit;font-size:14px;color:var(--fg);cursor:pointer;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:6px 12px}
-button.quiet[aria-pressed=true],#slim[aria-pressed=true]{background:var(--tint);color:var(--main);border-color:var(--main)}
+button[aria-pressed=true]{background:var(--tint);color:var(--main);border-color:var(--main)}
 button:hover:enabled,select:hover:enabled{border-color:var(--main)}
 button.quiet{border-color:transparent;background:transparent;color:var(--sub)}
 button.quiet:hover:enabled{color:var(--fg);border-color:var(--line)}
@@ -55,6 +55,8 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;background:var(--s
 /* 字幕 */
 .panel{flex:1;min-height:180px;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .panel .bar{padding:8px 10px 8px 18px;border-bottom:1px solid var(--line)}
+/* 字幕の見せ方のボタンをまとめ、保存・消去と分ける */
+.view{display:flex;flex-wrap:wrap;gap:8px;padding-right:12px;margin-right:4px;border-right:1px solid var(--line)}
 .log{flex:1;overflow-y:auto;padding:14px 18px;scrollbar-width:thin}
 .log:focus-visible{outline-offset:-2px}
 .row{display:grid;grid-template-columns:64px 1fr;column-gap:12px;padding:8px 0}
@@ -74,7 +76,7 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;background:var(--s
 .live .time{animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 }
-@media (max-width:640px){.app{padding:10px 12px;height:auto;min-height:100vh}.panel .log{max-height:65vh}button.quiet{padding:6px 8px}#go{flex:1 1 100%}.row{grid-template-columns:1fr}.row>*,.row .time{grid-column:1;grid-row:auto;padding-top:0}.live{padding:10px 12px}.live .time{justify-self:start;margin:0 0 4px}}
+@media (max-width:640px){.app{padding:10px 12px;height:auto;min-height:100vh}.panel .log{max-height:65vh}.view{border:0;padding:0;margin:0}.panel h2{flex:1 1 100%}button.quiet{padding:6px 8px}#go{flex:1 1 100%}.row{grid-template-columns:1fr}.row>*,.row .time{grid-column:1;grid-row:auto;padding-top:0}.live{padding:10px 12px}.live .time{justify-self:start;margin:0 0 4px}}
 /* 小窓：いま話している発言と直前の発言を目立たせる */
 body.pip{height:100vh;overflow:hidden;background:var(--card)}
 body.pip .log{height:100vh;padding:10px 16px}
@@ -83,7 +85,7 @@ body.pip .row:not(.live,:nth-last-child(2)) .ja{color:var(--sub);font-weight:400
 body.pip .live{padding:8px 12px}
 body.pip .time{display:none}
 body.only .en{display:none}
-/* 1 行モード（小窓だけ）：いまの発言、なければ直前の発言の訳だけを出す。長いときは末尾を、行の途中で切らずに見せる */
+/* コンパクトモード（小窓だけ）：いまの発言、なければ直前の発言の訳だけを出す。長いときは末尾を、行の途中で切らずに見せる */
 body.slim{display:grid;align-content:center}
 body.slim .log{height:max(calc(var(--fs)*1.5),round(down,100vh - 12px,calc(var(--fs)*1.5)));padding:0 16px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
 body.slim .log>*{flex:none}
@@ -107,7 +109,7 @@ body.slim .row{padding:0;margin:0;background:none}
       <label><span data-t="dstLabel">Translate to</span> <select id="dst"></select></label>
       <button id="go" disabled>Checking…</button>
     </div>
-    <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span><button id="slim" aria-pressed="false" data-t="slim">One-line mode</button><button id="pip">Pop out captions</button></div>
+    <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span></div>
     <div id="msg" role="alert" hidden></div>
     <details class="settings">
       <summary data-t="settings">Settings</summary>
@@ -117,7 +119,7 @@ body.slim .row{padding:0;margin:0;background:none}
     </details>
   </section>
   <section class="panel">
-    <div class="bar"><h2 data-t="log">Captions</h2><button id="only" class="quiet" aria-pressed="false" data-t="only">Translation only</button><button id="save" class="quiet" disabled data-t="save">Save</button><button id="clear" class="quiet" disabled data-t="clear">Clear</button></div>
+    <div class="bar"><h2 data-t="log">Captions</h2><div class="view"><button id="only" aria-pressed="false" data-t="only">Translation only</button><button id="slim" aria-pressed="false" data-t="slim">Compact mode</button><button id="pip">Pop out captions</button></div><button id="save" class="quiet" disabled data-t="save">Save</button><button id="clear" class="quiet" disabled data-t="clear">Clear</button></div>
     <div class="log" id="log" tabindex="0" data-a="log" aria-label="Captions"></div>
   </section>
 </main>
@@ -139,7 +141,7 @@ const TX = {
   en: {
     title: 'Live Meeting Translator', other: '日本語', lang: {en: 'English', fr: 'French', vi: 'Vietnamese', zh: 'Chinese', ja: 'Japanese'},
     save: 'Save', clear: 'Clear', srcLabel: 'Meeting language', dstLabel: 'Translate to', settings: 'Settings',
-    only: 'Translation only', slim: 'One-line mode', smaller: 'Smaller text', larger: 'Larger text', level: 'Volume', swap: 'Swap languages', log: 'Captions', empty: 'Translations will appear here.',
+    only: 'Translation only', slim: 'Compact mode', smaller: 'Smaller text', larger: 'Larger text', level: 'Volume', swap: 'Swap languages', log: 'Captions', empty: 'Translations will appear here.',
     steps: ['Share the sound', 'Press Start, choose "Entire screen", and turn on "Also share system audio".', 'Pop out the captions', 'The small window stays on top of Teams during the meeting.', 'Follow along', 'Colored text is still being spoken. It is finalized when the speaker pauses.'],
     terms: 'Frequent terms and names (in the meeting language, separated by commas). They help speech recognition. Applied from the next start. Not saved on this PC, so they are gone when you close the page.',
     pipOpen: 'Pop out captions', pipClose: 'Close pop-out', pipTitle: 'Captions', pipFail: e => `Could not open the pop-out: ${e}`,
@@ -167,7 +169,7 @@ const TX = {
   ja: {
     title: '会議リアルタイム翻訳', other: 'English', lang: {en: '英語', fr: 'フランス語', vi: 'ベトナム語', zh: '中国語', ja: '日本語'},
     save: '保存', clear: '消去', srcLabel: '会議の言語', dstLabel: '翻訳先', settings: '設定',
-    only: '訳文だけ', slim: '1 行モード', smaller: '文字を小さく', larger: '文字を大きく', level: '音量', swap: '言語を入れ替える', log: '翻訳結果', empty: 'ここに翻訳が出ます。',
+    only: '訳文だけ', slim: 'コンパクトモード', smaller: '文字を小さく', larger: '文字を大きく', level: '音量', swap: '言語を入れ替える', log: '翻訳結果', empty: 'ここに翻訳が出ます。',
     steps: ['音を共有する', '「開始」を押し、「画面全体」を選んで「システム音声も共有」をオンにします。', '字幕を小窓で出す', '小窓は Teams の上に出たままになります。', '読みながら聞く', '色付きの文字は話している途中です。話が区切れると確定します。'],
     terms: 'よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効。PC には保存しないので、閉じると消えます',
     pipOpen: '字幕を小窓で出す', pipClose: '小窓を閉じる', pipTitle: '字幕', pipFail: e => `小窓を開けませんでした：${e}`,
@@ -234,7 +236,7 @@ function applyFs() {
 }
 // 訳文だけの表示：原文を隠す（保存するテキストには原文も入る）
 let only = store.get('only') === '1', slim = store.get('slim') === '1';
-const pipHeight = () => slim ? Math.round(fs * 1.5 * 2 + 12) : 220; // 1 行モードでは、長い発言のために 2 行分をとる
+const pipHeight = () => slim ? Math.round(fs * 1.5 * 2 + 12) : 220; // コンパクトモードでは、長い発言のために 2 行分をとる
 function fitPip() { // クリックの直後だけ変えられる。変えられなければ、手で合わせてもらう
   try { pipWin?.resizeTo(pipWin.outerWidth, pipWin.outerHeight - pipWin.innerHeight + pipHeight()); } catch (e) { console.warn(e); }
 }
