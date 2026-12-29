@@ -299,7 +299,22 @@ const cases = {
     const say = async (...l) => { await p.evaluate(l => { rows.length = 0; for (const [x, ms] of l) { if (rows.length) rows.at(-1).at -= ms; T.recs[0].emit([[x, true]]); } }, l); await p.waitForFunction(() => rows.every(x => x.done) && !working); return p.evaluate(() => rows.map(x => x.en)); };
     assert.deepEqual(await say(['確認しました', 0], ['次の議題です', 0], ['来週の火曜日', 0]), ['確認しました', '次の議題です', '来週の火曜日']); // 間が短くても、文が終わっていれば分ける
     assert.deepEqual(await say(['この件なんですが', 0], ['来週までに', 1200], ['決めたいと思います', 1200], ['いかがですか', 0]), ['この件なんですが来週までに決めたいと思います', 'いかがですか']); // 考えながら話しても 1 文になる
-    assert.deepEqual(await say(['来週の火曜日', 0], ['開始', 1200]), ['来週の火曜日', '開始']); assert.deepEqual(await say(['この件ですが', 0], ['はい', 2500]), ['この件ですが', 'はい']);
+    assert.deepEqual(await say(['来週の火曜日', 0], ['開始', 1200]), ['来週の火曜日', '開始']); assert.deepEqual(await say(['この件ですが', 0], ['はい', 3500]), ['この件ですが', 'はい']);
+  }],
+  '英語・フランス語・ベトナム語の続きを見分ける': [{join: true}, async p => {
+    const kind = (lang, l) => p.evaluate(([lang, l]) => l.map(x => ends(x, lang) ? '終' : goesOn(x, lang) ? '続' : '?').join(''), [lang, l]);
+    for (const [lang, want, l] of [
+      ['en', '続', ['We need to review the', 'and', 'I want to talk about the plan and', 'because', "I think we're", 'I think it’s', 'The status of', 'BUT', 'the plan, um,']],
+      ['en', '?', ['Please log in', 'I agree with that', 'I think so', 'We bought sand', 'the theory', 'yes we can', "let's"]], ['en', '終', ['We are done.', 'Is this for?']],
+      ['fr', '続', ['Nous devons revoir le', 'la réunion de', 'parce que', "Je pense qu'", 'il faut parler à', 'l’']], ['fr', '?', ['Il est là', 'prends-le', 'nous sommes prêts', 'merci beaucoup']],
+      ['vi', '続', ['Chúng ta cần xem lại và', 'kế hoạch của', 'bởi vì', 'tôi nghĩ rằng', 'chúng tôi đang', 'Kế hoạch của'.normalize('NFD')]],
+      ['vi', '終', ['Cảm ơn anh ạ', 'Chúng ta bắt đầu nhé', 'Đẹp nhỉ', 'Cảm ơn anh ạ'.normalize('NFD'), 'Xong rồi.']], ['vi', '?', ['Bạn có hiểu không', 'Tôi làm xong rồi', 'cuộc họp']],
+    ]) assert.equal(await kind(lang, l), want.repeat(l.length), lang + ' ' + l.join(' / '));
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    const say = async (...l) => { await p.evaluate(l => { rows.length = 0; for (const [x, ms] of l) { if (rows.length) rows.at(-1).at -= ms; T.recs.at(-1).emit([[x, true]]); } }, l); await p.waitForFunction(() => rows.every(x => x.done) && !working); return p.evaluate(() => rows.map(x => x.en)); };
+    assert.deepEqual(await say(['We should move the', 0], ['release to', 2500], ['February', 2500], ['Next topic', 1200]), ['We should move the release to February', 'Next topic']); // 句読点が出ていない
+    assert.deepEqual(await say(['OK.', 0], ['We should move the', 0], ['release', 2500], ['next', 2500], ['and', 0], ['end', 3500]), ['OK.', 'We should move the release', 'next and', 'end']); // 句読点が付く認識
+    await p.selectOption('#src', 'vi'); await p.waitForFunction(() => T.recs[1]?.track); assert.deepEqual(await say(['Chúng ta bắt đầu nhé', 0], ['Kế hoạch của', 0], ['tháng hai', 2500]), ['Chúng ta bắt đầu nhé', 'Kế hoạch của tháng hai']);
   }],
   async '途中の字幕の前半が欠けない'(p) {
     const st = () => p.evaluate(() => [rows.map(x => x.en), live.en]), emit = (l, i) => p.evaluate(([l, i]) => T.recs.at(-1).emit(l, i), [l, i]);

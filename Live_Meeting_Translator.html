@@ -188,7 +188,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.3.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.4.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -463,18 +463,26 @@ function join(a, b, lang = live.langs[0]) { return a && b && !/\s$/.test(a) && !
 const said = x => x.fail || x.ja === '…' ? '' : x.ja;
 // 文の途中で切れた発言をつなぐ：音声認識は、話の途中の間でも発言を区切る。別々に訳すと崩れるので、
 // 前の発言が文の終わりでなく、すぐに続きが来たら、同じ行につないで全体を訳し直す。前の訳は先に出ているので、字幕は遅れない
-const GAP = 2000, GAP_NO_MARK = 800; // 続きとみなす間（ミリ秒）。句読点を付けない音声認識では、文の終わりがわからないので短くする
+const GAP = 2000, GAP_NO_MARK = 800, GAP_MORE = 3000; // 続きとみなす間（ミリ秒）。句読点を付けない音声認識では、文の終わりがわからないので短くする
 const END = /[.?!。．？！][\s"'”’」』）)]*$/, MARK = /[.?!。．？！，、](\s|$)|[。？！，、]/;
-// 日本語は「。」が付かなくても、文末の形で見分ける。どちらでもなければ（くだけた話し方など）、間の長さだけで決める
-const JA_MORE = /([はがでとにをの]ですね|[はがでとにをのへもやして]|から|けど|けれど|たら|れば|なら|ため|まで|より|えっと|えーっと|ええと|あのー|そのー)[\s、]*$/;
-const JA_END = /(です|ます|でした|ました|ません|でしょう|ましょう|ください|下さい)(か|よ|ね|よね|かね|よねえ|ねえ)?\s*$/;
-const goesOn = (en, lang) => lang === 'ja' && JA_MORE.test(en);
-const ends = (en, lang) => END.test(en) || lang === 'ja' && !goesOn(en, lang) && JA_END.test(en);
+// 句読点がなくても、最後の言葉で見分ける。more: 続きがある形（GAP_MORE まで待つ）、end: 文の終わりの形。
+// どちらでもなければ、間の長さだけで決める。文末にも出る語（英語の in・that、ベトナム語の không・rồi・mà など）は入れない
+const lastWord = words => new RegExp(`(?:^|\\s)(?:${words.trim().replace(/\s+/g, '|')})[\\s,]*$`, 'iu');
+const FORMS = {
+  ja: {more: /([はがでとにをの]ですね|[はがでとにをのへもやして]|から|けど|けれど|たら|れば|なら|ため|まで|より|えっと|えーっと|ええと|あのー|そのー)[\s、]*$/,
+    end: /(です|ます|でした|ました|ません|でしょう|ましょう|ください|下さい)(か|よ|ね|よね|かね|よねえ|ねえ)?\s*$/},
+  en: {more: lastWord("and or but because although whether if unless the a an of to for with from by at into than every my your our their its his i we they i'm it's that's there's we're they're you're i've we've um uh")},
+  fr: {more: lastWord("et ou mais car que quand parce puisque lorsque le la les un une des de du au aux à dans avec pour par chez mon ma mes ton ta tes son sa ses notre votre nos vos leur leurs ce cette ces je on ne euh \\S*['’]")},
+  vi: {more: lastWord('và nhưng vì nếu thì là của để với hoặc những các mỗi khi bởi rằng nên đang sẽ đã ừm'), end: lastWord('ạ nhé nhỉ')},
+};
+const form = (en, lang, kind) => !!FORMS[lang]?.[kind]?.test(en.normalize('NFC').replaceAll('’', "'")); // ベトナム語の記号の付け方と、アポストロフィをそろえる
+const goesOn = (en, lang) => form(en, lang, 'more');
+const ends = (en, lang) => END.test(en) || !goesOn(en, lang) && form(en, lang, 'end');
 let joinOn = store.get('join') !== '0', noJoin = false; // noJoin: 一時停止をはさんだので、次はつながない
 function joinable(en) {
   const x = rows.at(-1), start = live.at ?? performance.now();
   if (!joinOn || noJoin || !x || x.langs !== live.langs || ends(x.en, x.langs[0])) return null; // langs は会議と言語ごとに別のもの
-  if (start - x.at > (x.langs.mark || goesOn(x.en, x.langs[0]) ? GAP : GAP_NO_MARK)) return null;
+  if (start - x.at > (goesOn(x.en, x.langs[0]) ? GAP_MORE : x.langs.mark ? GAP : GAP_NO_MARK)) return null;
   return x.en.length + en.length <= (['zh', 'ja'].includes(x.langs[0]) ? 100 : 240) ? x : null; // 際限なく長くしない
 }
 function commit(en) {
