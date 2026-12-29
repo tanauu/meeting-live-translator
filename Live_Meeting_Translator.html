@@ -327,6 +327,7 @@ async function pump() {
     }
   } finally { working = false; }
 }
+function join(a, b) { return a && b && !/\s$/.test(a) && !/^\s/.test(b) && !['zh', 'ja'].includes(live.langs[0]) ? a + ' ' + b : a + b; }
 function commit(en) {
   en = en.trim();
   if (!en) return;
@@ -445,9 +446,11 @@ function listen(s) {
     if (born !== epoch || (session && session !== s)) return; // 消去の前、または前回の翻訳の結果
     let interim = '', fin = false;
     s.fails = 0;
-    for (let i = e.resultIndex; i < e.results.length; i++) {
+    // resultIndex は、変わった最初の位置。確定はそこから拾い、途中の字幕は、変わっていない前の部分も含めて組み立てる
+    for (let i = 0; i < e.results.length; i++) {
       const t = e.results[i][0].transcript;
-      if (e.results[i].isFinal) { commit(t); fin = true; } else interim += t;
+      if (!e.results[i].isFinal) interim = join(interim, t);
+      else if (i >= e.resultIndex) { commit(t); fin = true; }
     }
     if (fin) resetLive();
     live.en = interim.trim();

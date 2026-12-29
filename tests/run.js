@@ -195,6 +195,19 @@ const cases = {
     assert.match((await saved(`T.recs.at(-1).emit([['hang', true]]); ${save}`)).join(), /未確定.*hang/); // 翻訳が返らなければ、未確定と書いて保存する
     assert.equal(await p.textContent('#save'), '保存'); assert.ok(await p.isEnabled('#save'));
   },
+  async '途中の字幕の前半が欠けない'(p) {
+    const st = () => p.evaluate(() => [rows.map(x => x.en), live.en]), emit = (l, i) => p.evaluate(([l, i]) => T.recs.at(-1).emit(l, i), [l, i]);
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    await emit([['one', false], [' two', false]], 0); assert.deepEqual(await st(), [[], 'one two']);
+    await emit([['one', false], [' three', false]], 1); assert.deepEqual(await st(), [[], 'one three']); // 変わったのは後半だけ
+    await p.waitForFunction(() => document.querySelector('.live .ja').textContent === 'JA:one three');
+    await emit([['one', false], ['three', false], ['four ', false], ['five', false]], 2); assert.deepEqual(await st(), [[], 'one three four five']); // 空白がなくても、つながらない
+    await emit([['one', true], ['three', false], ['four', false]], 0); assert.deepEqual(await st(), [['one'], 'three four']);
+    await emit([['one', true], ['three', false], ['six', false]], 2); assert.deepEqual(await st(), [['one'], 'three six']); // 確定済みの発言は繰り返さない
+    await emit([['one', true], ['three', true], ['six', true]], 1); assert.deepEqual(await st(), [['one', 'three', 'six'], '']);
+    await p.selectOption('#src', 'zh'); await p.waitForFunction(() => T.recs[1]?.track);
+    await emit([['你好', false], ['世界', false]], 1); assert.equal((await st())[1], '你好世界'); // 中国語・日本語は空白を入れない
+  },
   async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input, [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);
     assert.deepEqual(await p.evaluate(() => [document.documentElement.translate, document.querySelector('meta[name=google]').content]), [false, 'notranslate']);
