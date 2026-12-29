@@ -67,3 +67,4 @@ npm test
 ```
 
 The tests replace speech recognition and translation with fakes, and check the display, reconnecting, saving and so on. They do not check recognition or translation quality.
+The full list of test items, including manual tests on a real PC, is in [tests/README.md](tests/README.md) (Japanese).
