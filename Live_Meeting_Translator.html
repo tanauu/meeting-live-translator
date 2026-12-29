@@ -144,7 +144,7 @@ const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-H
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
 const pair = () => ({sourceLanguage: src, targetLanguage: dst});
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const rows = [];            // 確定した発言 {t: 時刻, en: 原文, ja: 訳文, tr: 使う翻訳機, langs: [原文の言語, 訳文の言語]}（en・ja は名前だけで、言語は選んだもの）
+const rows = [];            // 確定した発言 {t: 時刻, en: 原文, ja: 訳文, tr: 使う翻訳機, done: 確定の訳ができたか, langs: [原文の言語, 訳文の言語]}（en・ja は名前だけで、言語は選んだもの）
 let live = {en: '', ja: '', tr: null, langs: [src, dst]}; // 話している途中の発言
 let session = null, translator = null, pipWin = null;
 let mode = 'check';         // check | prepare | ready | busy | run | pause | ng
@@ -154,7 +154,7 @@ let local = {opt: null}, need = null; // need: ダウンロードが要るもの
 const TX = {
   en: {
     title: 'Live Meeting Translator', other: '日本語', lang: {en: 'English', fr: 'French', vi: 'Vietnamese', zh: 'Chinese', ja: 'Japanese'},
-    save: 'Save', clear: 'Clear', srcLabel: 'Meeting language', dstLabel: 'Translate to', settings: 'Settings',
+    save: 'Save', saving: 'Finishing…', notYet: '(saved before the translation was finished; not final)', clear: 'Clear', srcLabel: 'Meeting language', dstLabel: 'Translate to', settings: 'Settings',
     only: 'Translation only', slim: 'Compact mode', smaller: 'Smaller text', larger: 'Larger text', level: 'Volume', swap: 'Swap languages', log: 'Captions', empty: 'Translations will appear here.',
     steps: ['Share the sound', 'Press Start, choose "Entire screen", and turn on "Also share system audio".', 'Pop out the captions', 'The small window stays on top of Teams during the meeting.', 'Follow along', 'Colored text is still being spoken. It is finalized when the speaker pauses.'],
     terms: 'Frequent terms and names (in the meeting language, separated by commas). They help speech recognition. Applied from the next start. Not saved on this PC, so they are gone when you close the page.',
@@ -183,7 +183,7 @@ const TX = {
   },
   ja: {
     title: '会議リアルタイム翻訳', other: 'English', lang: {en: '英語', fr: 'フランス語', vi: 'ベトナム語', zh: '中国語', ja: '日本語'},
-    save: '保存', clear: '消去', srcLabel: '会議の言語', dstLabel: '翻訳先', settings: '設定',
+    save: '保存', saving: '翻訳待ち…', notYet: '（翻訳が終わる前に保存したため、訳は未確定）', clear: '消去', srcLabel: '会議の言語', dstLabel: '翻訳先', settings: '設定',
     only: '訳文だけ', slim: 'コンパクトモード', smaller: '文字を小さく', larger: '文字を大きく', level: '音量', swap: '言語を入れ替える', log: '翻訳結果', empty: 'ここに翻訳が出ます。',
     steps: ['音を共有する', '「開始」を押し、「画面全体」を選んで「システム音声も共有」をオンにします。', '字幕を小窓で出す', '小窓は Teams の上に出たままになります。', '読みながら聞く', '色付きの文字は話している途中です。話が区切れると確定します。'],
     terms: 'よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効。PC には保存しないので、閉じると消えます',
@@ -254,7 +254,7 @@ function setUi(k) {
   $('ui').textContent = t('other'); $('ui').lang = k === 'en' ? 'ja' : 'en';
   $('pip').textContent = t(pipWin ? 'pipClose' : 'pipOpen');
   if (pipWin) { pipWin.document.title = t('pipTitle'); pipWin.document.documentElement.lang = k; }
-  $('go').textContent = TX[ui].go[mode]; showHold();
+  $('go').textContent = TX[ui].go[mode]; showHold(); showSave();
   setMsg(...msg); setSt(...st); render();
 }
 function applyFs() {
@@ -302,7 +302,7 @@ function render() {
     v.empty.hidden = !!(rows.length || live.en);
     if (stick) r.scrollTop = r.scrollHeight; // 上に戻って読んでいる間は動かさない
   }
-  $('save').disabled = !rows.length;
+  showSave();
   $('clear').disabled = !(rows.length || live.en);
 }
 
@@ -317,6 +317,7 @@ async function pump() {
       if (queue.length) {
         const x = queue.shift();
         try { x.ja = await x.tr.translate(x.en); } catch (e) { x.ja = t('rowFail'); console.error(e); }
+        x.done = true;
       } else if (live.en && live.en !== liveDone) {
         const cur = live, en = live.en;
         liveDone = en;
@@ -457,7 +458,8 @@ function listen(s) {
     else if (['not-allowed', 'service-not-allowed', 'language-not-supported', 'audio-capture'].includes(e.error)) fatal = e.error;
     else if (e.error !== 'no-speech' && e.error !== 'aborted') { wait = Math.min(1000 * 2 ** s.fails++, 10000); if (s.fails > 5) fatal = e.error; }
   };
-  r.onend = () => { // 音声認識は無音などで勝手に終わるので、つなぎ直す
+  r.onend = () => {
+    r.ended = true; // 音声認識は無音などで勝手に終わるので、つなぎ直す
     if (live.en && (session === s || !session)) { commit(live.en); resetLive(); render(); pump(); }
     else if (session === s) resetLive();
     if (s.stopped) return;
@@ -543,12 +545,27 @@ $('clear').onclick = () => {
   resetLive(); render();
   try { lastRec?.abort(); } catch {} // 認識の途中の音声も捨てる。翻訳中なら onend でつなぎ直す
 };
-$('save').onclick = () => {
+let saving = false;
+function showSave() { $('save').textContent = t(saving ? 'saving' : 'save'); $('save').disabled = saving || !rows.length; }
+// 保存：確定の訳がそろうのを待ってから書き出す。停止・一時停止の直後は、最後の言葉が届くのも待つ
+$('save').onclick = async () => {
+  if (saving) return;
+  const born = epoch, limit = Date.now() + 4000; // 翻訳が返らないときに、保存できなくならないように
+  const until = async ok => { while (!ok() && Date.now() < limit && born === epoch) await new Promise(r => setTimeout(r, 30)); };
+  saving = true; showSave();
+  try {
+    if (!session || session.paused) await until(() => !lastRec || lastRec.ended);
+    const list = rows.slice(); // 翻訳中なら、押したときまでの発言
+    await until(() => list.every(x => x.done));
+    if (born === epoch) download(list); // 待つ間に消去されたら、保存しない
+  } finally { saving = false; showSave(); }
+};
+function download(list) {
   const a = document.createElement('a'), d = new Date(), p = n => String(n).padStart(2, '0');
-  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(x => `[${x.t}]\r\n${x.ja}\r\n${x.en}\r\n`).join('\r\n')], {type: 'text/plain'}));
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + list.map(x => `[${x.t}]\r\n${x.done ? x.ja : (x.ja === '…' ? '' : x.ja) + t('notYet')}\r\n${x.en}\r\n`).join('\r\n')], {type: 'text/plain'}));
   a.download = `meeting_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.txt`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
+}
 $('pip').hidden = !window.documentPictureInPicture;
 $('slim').hidden = !window.documentPictureInPicture;
 $('pip').onclick = () => pipWin ? pipWin.close() : openPip();

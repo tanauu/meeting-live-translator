@@ -15,7 +15,7 @@ const mock = o => {
     start(t) { this.track = t; } stop() { setTimeout(() => this.onend()); } abort() { this.stop(); }
     emit(list, idx = 0) { this.onresult({resultIndex: idx, results: list.map(([t, f]) => Object.assign([{transcript: t}], {isFinal: f}))}); }
   };
-  window.Translator = {availability: async x => x.sourceLanguage === o.dlLang ? 'downloadable' : o.tr || 'available', create: async x => { if (o.tr === 'downloadable') gesture(); o.tr = 'available'; const tag = x.sourceLanguage + x.targetLanguage === 'enja' ? 'JA:' : x.sourceLanguage + '>' + x.targetLanguage + ':'; return {translate: async s => { T.tr.push(s); await new Promise(r => setTimeout(r, s.startsWith('slow') ? 150 : 5)); return tag + s; }}; }};
+  window.Translator = {availability: async x => x.sourceLanguage === o.dlLang ? 'downloadable' : o.tr || 'available', create: async x => { if (o.tr === 'downloadable') gesture(); o.tr = 'available'; const tag = x.sourceLanguage + x.targetLanguage === 'enja' ? 'JA:' : x.sourceLanguage + '>' + x.targetLanguage + ':'; return {translate: async s => { T.tr.push(s); await new Promise(r => setTimeout(r, s.startsWith('hang') ? 7000 : s.startsWith('slow') ? 300 : 5)); return tag + s; }}; }};
   if (!o.realCapture) navigator.mediaDevices.getDisplayMedia = async () => {
     if (o.deny) throw new DOMException('x', 'NotAllowedError');
     if (o.noAudio) return new MediaStream();
@@ -180,6 +180,20 @@ const cases = {
     await p.evaluate(() => { document.getElementById('hold').click(); document.getElementById('clear').click(); }); await late(2); await none('一時停止 → 消去 → 遅れた結果');
     await p.click('#hold'); const n = await last(); await run(n); await say(n);
     await p.evaluate(() => document.getElementById('go').click()); await p.evaluate(n => T.recs[n].emit([['last words', true]]), n); await p.waitForFunction(() => rows.at(-1).ja === 'JA:last words'); // 消去していなければ、停止間際の言葉は残す
+  },
+  async '翻訳が終わってから保存する'(p) {
+    p.on('dialog', d => d.accept());
+    const saved = async act => { const [d] = await Promise.all([p.waitForEvent('download', {timeout: 6000}), p.evaluate(act)]); return fs.readFileSync(await d.path(), 'utf8').replace(/^\ufeff/, '').replace(/\[.*?\]\r\n/g, '').split('\r\n').filter(Boolean); };
+    const save = 'document.getElementById("save").click()', stop = 'document.getElementById("go").click()';
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    assert.deepEqual(await saved(`T.recs[0].emit([['slow a', true], ['slow b', true]]); ${save}`), ['JA:slow a', 'slow a', 'JA:slow b', 'slow b']);
+    await p.evaluate(() => T.recs[0].emit([['draft', false]])); await p.waitForFunction(() => live.ja === 'JA:draft');
+    assert.deepEqual((await saved(`T.recs[0].emit([['slow final', true]]); ${save}`)).slice(4), ['JA:slow final', 'slow final']); // 途中の訳を確定として保存しない
+    assert.deepEqual((await saved(`T.recs[0].emit([['tail', false]]); ${stop}; ${save}`)).slice(6), ['JA:tail', 'tail']); // 停止直後でも、最後の言葉まで入る
+    await p.click('#go'); await p.waitForFunction(() => T.recs[1]?.track);
+    let n = 0; p.on('download', () => n++); await p.evaluate(`T.recs[1].emit([['slow gone', true]]); ${save}; document.getElementById('clear').click()`); await p.waitForTimeout(700); assert.equal(n, 0); // 待つ間に消去したら保存しない
+    assert.match((await saved(`T.recs.at(-1).emit([['hang', true]]); ${save}`)).join(), /未確定.*hang/); // 翻訳が返らなければ、未確定と書いて保存する
+    assert.equal(await p.textContent('#save'), '保存'); assert.ok(await p.isEnabled('#save'));
   },
   async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input, [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);
