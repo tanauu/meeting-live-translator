@@ -11,10 +11,12 @@ const mock = o => {
   window.SpeechRecognition = window.webkitSpeechRecognition = class {
     static async available(x) { if (x.quality && o.noQuality || [o.noLang].flat().includes(x.langs[0])) return 'unavailable'; return T.sr; }
     static async install() { gesture(); T.installed++; T.sr = 'available'; return true; }
+    get processLocally() { return !!this.pl; } set processLocally(x) { this.pl = x; }
     constructor() { T.recs.push(this); }
     start(t) { this.track = t; setTimeout(() => this.onstart?.()); } stop() { setTimeout(() => this.onend()); } abort() { this.stop(); }
     emit(list, idx = 0) { this.onresult({resultIndex: idx, results: list.map(([t, f]) => Object.assign([{transcript: t}], {isFinal: f}))}); }
   };
+  if (o.noLocal) delete SpeechRecognition.prototype.processLocally;
   window.Translator = {availability: async x => x.sourceLanguage === o.dlLang ? 'downloadable' : o.tr || 'available', create: async x => { if (o.tr === 'downloadable') gesture(); o.tr = 'available'; const tag = x.sourceLanguage + x.targetLanguage === 'enja' ? 'JA:' : x.sourceLanguage + '>' + x.targetLanguage + ':'; return {translate: async s => { T.tr.push(s); if (s.startsWith('fail')) throw new Error('fake'); if (s.startsWith('stuck')) await new Promise(() => {}); await new Promise(r => setTimeout(r, s.startsWith('hang') ? 7000 : s.startsWith('slow') ? 300 : 5)); return tag + s; }}; }};
   if (!o.realCapture) navigator.mediaDevices.getDisplayMedia = async () => {
     if (o.deny) throw new DOMException('x', 'NotAllowedError');
@@ -165,7 +167,7 @@ const cases = {
     await p.click('#hold'); await p.waitForFunction(() => session.idle); await p.selectOption('#src', 'fr'); await p.waitForFunction(() => !document.getElementById('src').disabled); // 一時停止中の言語の切り替え
     assert.equal(await n(), 3); await mode('pause'); await p.click('#hold'); assert.equal(await p.evaluate(() => T.recs[3].lang), 'fr-FR');
     await p.evaluate(() => T.recs[3].emit([['oui', true]])); await p.waitForFunction(() => rows.at(-1).ja === 'fr>ja:oui');
-    await p.click('#hold'); await p.waitForFunction(() => session.idle); await p.click('#go'); await mode('ready'); assert.ok(await p.isHidden('#hold')); assert.equal(await badge(), ''); assert.equal(await pipBtn(), ''); assert.equal(await p.evaluate(() => T.recs[0].track.readyState), 'ended');
+    await p.click('#hold'); await p.waitForFunction(() => session.idle); await p.click('#go'); await mode('ready'); assert.ok(await p.isHidden('#hold')); assert.equal(await badge(), '停止しました'); assert.equal(await pipBtn(), ''); assert.equal(await p.evaluate(() => T.recs[0].track.readyState), 'ended');
   },
   async '消去の後に遅れて届いた結果を出さない'(p) {
     p.on('dialog', d => d.accept());
@@ -335,8 +337,13 @@ const cases = {
     await p.click('summary'); await p.selectOption('#theme', 'auto'); assert.equal(await bg(), L);
   }],
   async '外部通信を禁止できていなければ知らせる'(p, ctx) {
-    const f = path.join(os.tmpdir(), `lmt-nocsp-${process.pid}.html`); fs.writeFileSync(f, fs.readFileSync(path.resolve(__dirname, '../Live_Meeting_Translator.html'), 'utf8').replace(/<meta http-equiv="Content-Security-Policy".*?>/, ''));
-    try { const q = await ctx.newPage(); await q.addInitScript(mock, {}); await q.goto('file://' + f); await q.waitForFunction(() => /禁止できていません/.test(document.getElementById('sNet').textContent)); assert.equal(await q.getAttribute('#sNet', 'data-s'), 'bad'); } finally { fs.unlinkSync(f); }
+    await p.waitForFunction(() => /：禁止$/.test(document.getElementById('sNet').textContent));
+    const html = fs.readFileSync(path.resolve(__dirname, '../Live_Meeting_Translator.html'), 'utf8'), csp = /(<meta http-equiv="Content-Security-Policy" content=")([^"]*)(">)/;
+    // 規則がない、画像だけ許す、特定の相手だけ許す、送信だけ許す
+    await Promise.all([html.replace(csp, ''), ...[" img-src https:;", " connect-src https://example.com;"].map(x => html.replace(csp, (_, a, b, c) => a + b.replace(';', ';' + x) + c)), html.replace("; form-action 'none'\">", '">')].map(async (h, i) => {
+      assert.notEqual(h, html); const f = path.join(os.tmpdir(), `lmt-csp-${process.pid}-${i}.html`); fs.writeFileSync(f, h);
+      try { const q = await ctx.newPage(); await q.addInitScript(mock, {}); await q.goto('file://' + f); await q.waitForFunction(() => /禁止できていません/.test(document.getElementById('sNet').textContent)); assert.equal(await q.getAttribute('#sNet', 'data-s'), 'bad'); } finally { fs.unlinkSync(f); }
+    }));
   },
   async 'バージョン番号がそろっている'(p) {
     const v = require('../package.json').version; assert.equal(await p.textContent('#ver'), 'バージョン ' + v); assert.ok(await p.isVisible('#ver'));
@@ -380,6 +387,19 @@ const cases = {
   'PC 内で認識できないときは始めない': [{sr: 'unavailable'}, async p => {
     assert.ok(await p.isDisabled('#go')); assert.match(await p.textContent('#msg'), /音声認識が使えません/); assert.equal(await p.evaluate(() => T.recs.length), 0);
   }],
+  'PC 内での認識を指定できないブラウザでは始めない': [{noLocal: true}, async p => {
+    assert.ok(await p.isDisabled('#go')); assert.match(await p.textContent('#msg'), /音声認識が使えません/); assert.equal(await p.evaluate(() => T.recs.length), 0);
+  }],
+  async '止まったことが小窓でもわかる'(p) {
+    const badge = () => p.evaluate(() => { const b = documentPictureInPicture.window.document.querySelector('.badge'); return b.getClientRects().length ? b.textContent : ''; }), run = i => p.waitForFunction(i => T.recs[i]?.track, i);
+    await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.badge')); assert.equal(await badge(), ''); // 始める前は出さない
+    await p.click('#go'); await run(0); assert.equal(await badge(), '');
+    await p.evaluate(() => { T.recs[0].onerror({error: 'audio-capture'}); T.recs[0].onend(); }); assert.equal(await badge(), '停止しました'); // 認識エラー
+    await p.click('#go'); await run(1); assert.equal(await badge(), ''); await p.evaluate(() => T.recs[1].track.dispatchEvent(new Event('ended'))); assert.equal(await badge(), '停止しました'); // 共有が切れた
+    await p.click('#ui'); assert.equal(await badge(), 'Stopped'); await p.click('#ui');
+    await p.click('#slim'); assert.ok(await p.evaluate(() => { const d = documentPictureInPicture.window.document, l = d.querySelector('.log'); return l.getBoundingClientRect().right - parseFloat(getComputedStyle(l).paddingRight) <= d.querySelector('.ctl').getBoundingClientRect().left; })); // 字幕と重ならない
+    await p.click('#go'); await run(2); await p.click('#hold'); assert.equal(await badge(), '一時停止中'); await p.click('#go'); assert.equal(await badge(), '停止しました');
+  },
   '音声なしの共有': [{noAudio: true}, async p => { await p.click('#go'); await p.waitForSelector('#msg:visible'); assert.match(await p.textContent('#msg'), /音声が共有されていません/); }],
   '共有のキャンセル': [{deny: true}, async p => { await p.click('#go'); await p.waitForSelector('#msg:visible'); assert.match(await p.textContent('#msg'), /キャンセル/); }],
   async '保存と小窓'(p) {

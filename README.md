@@ -21,7 +21,7 @@ On a Mac, Chrome may not be able to capture the sound of the whole computer. Ope
 
 ## How to use
 
-1. Download [Live_Meeting_Translator.html](Live_Meeting_Translator.html) ("Download raw file" on GitHub) and open it in Chrome.
+1. Download [Live_Meeting_Translator.html](Live_Meeting_Translator.html) ("Download raw file" on GitHub) and open it in Chrome. Always get it from this repository, not from a copy that someone sent you.
 2. Choose the meeting language and the target language. The first time you use a language, press "Set up" and wait until the button says "Start". You may have to press it twice, once for translation and once for speech recognition. Do this before the meeting.
 3. Press "Start", choose **"Entire screen"**, turn on **"Also share system audio"**, and share.
 4. Press "Pop out captions" and place the small window near Teams.
@@ -31,7 +31,7 @@ Press "Translation only" to hide the original text, in the small window too. The
 
 Press "Compact mode" to shrink the small window to a thin strip that shows only the translation of the current utterance (or the last one). Use it when you do not want to cover Teams. Chrome does not allow the small window to be transparent.
 
-Press "Pause" to stop the captions while keeping the screen share. What is said while paused is not transcribed and cannot be recovered. Press "Resume" to continue. The button at the top right of the small window does the same.
+Press "Pause" to stop the captions while keeping the screen share. What is said while paused is not transcribed and cannot be recovered. Press "Resume" to continue. The button at the top right of the small window does the same. If translation stops, for example because of an error, the small window shows "Stopped". See the main page for the reason.
 
 In long meetings, only recent captions stay on screen. Scroll up and press "Show earlier captions" for older ones. The saved text contains everything.
 
@@ -95,7 +95,7 @@ The bottom of the page always shows:
 | Item | Meaning |
 |---|---|
 | Speech recognition, Translation | The state of the processing on this PC (needs setup, ready, running, paused and so on). "2 waiting" means that translation is falling behind |
-| Connections from this page | "blocked" means that this page cannot connect to anything outside. It is really checked each time the page opens. If it says "NOT blocked", the file may have been altered, so do not use it |
+| Connections from this page | "blocked" means that this page cannot connect to anything outside. It is really checked each time the page opens. If it says "NOT blocked", the file may have been altered, so do not use it. A maliciously altered file could fake this display too, so also check where you got the file |
 | Version | The version you are using. See [CHANGELOG.md](CHANGELOG.md) (Japanese) for the changes |
 
 Chrome's own traffic, such as downloading models, is not covered by this display.

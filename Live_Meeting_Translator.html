@@ -120,6 +120,7 @@ body.pip .time{display:none}
 .ctl button.on{background:var(--main);color:var(--onmain);border-color:var(--main)}
 .ctl button.on::before{width:12px;border:0;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
 .badge{font-size:12px;font-weight:600;line-height:18px;padding:0 8px;border-radius:99px;background:var(--tint);color:var(--main)}
+.badge.end{background:var(--warnbg);color:var(--warn)}
 body.pip .log{padding-right:54px}
 body.pip:has(.badge:not([hidden])) .log{padding-right:108px}
 body.only .en{display:none}
@@ -186,7 +187,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.1.1'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.1.2'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -215,7 +216,7 @@ const TX = {
     steps: ['Share the sound', 'Press Start, choose "Entire screen", and turn on "Also share system audio".', 'Pop out the captions', 'The small window stays on top of Teams during the meeting.', 'Follow along', 'Colored text is still being spoken. It is finalized when the speaker pauses.'],
     terms: 'Frequent terms and names (in the meeting language, separated by commas). They help speech recognition. Applied from the next start. Not saved on this PC, so they are gone when you close the page.',
     pipOpen: 'Pop out captions', pipClose: 'Close pop-out', pipTitle: 'Captions', pipFail: e => `Could not open the pop-out: ${e}`,
-    go: {check: 'Checking…', prepare: 'Set up (first time only)', ready: 'Start', busy: 'Please wait…', run: 'Stop', pause: 'Stop', ng: 'Not available'}, hold: 'Pause', resume: 'Resume', badge: 'Paused',
+    go: {check: 'Checking…', prepare: 'Set up (first time only)', ready: 'Start', busy: 'Please wait…', run: 'Stop', pause: 'Stop', ng: 'Not available'}, hold: 'Pause', resume: 'Resume', badge: 'Paused', badgeEnd: 'Stopped',
     paused: 'Paused. Nothing is being transcribed. The share is still active.',
     noBrowser: 'This browser is not supported. Open this page in the latest Google Chrome on a PC.',
     noTr: (a, b) => `Translation from ${a} to ${b} is not available in this browser. Update Chrome. It may also be blocked by your company's settings.`,
@@ -252,7 +253,7 @@ const TX = {
     steps: ['音を共有する', '「開始」を押し、「画面全体」を選んで「システム音声も共有」をオンにします。', '字幕を小窓で出す', '小窓は Teams の上に出たままになります。', '読みながら聞く', '色付きの文字は話している途中です。話が区切れると確定します。'],
     terms: 'よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効。PC には保存しないので、閉じると消えます',
     pipOpen: '字幕を小窓で出す', pipClose: '小窓を閉じる', pipTitle: '字幕', pipFail: e => `小窓を開けませんでした：${e}`,
-    go: {check: '確認中…', prepare: '準備する（初回のみ）', ready: '開始', busy: '準備中…', run: '停止', pause: '停止', ng: '使えません'}, hold: '一時停止', resume: '再開', badge: '一時停止中',
+    go: {check: '確認中…', prepare: '準備する（初回のみ）', ready: '開始', busy: '準備中…', run: '停止', pause: '停止', ng: '使えません'}, hold: '一時停止', resume: '再開', badge: '一時停止中', badgeEnd: '停止しました',
     paused: '一時停止中です。いまの発言は文字にしていません。共有は続いています。',
     noBrowser: 'このブラウザでは動きません。PC 版の最新の Google Chrome で開いてください。',
     noTr: (a, b) => `このブラウザでは${a}→${b}の翻訳が使えません。Chrome を最新にしてください。会社の設定で止められている場合もあります。`,
@@ -299,6 +300,7 @@ function setMode(m, ...status) {
   lockLangs(m === 'check' || m === 'busy');
   setSt(...status);
 }
+let ended = false; // 一度始めた翻訳が止まっている
 function showHold() { // 一時停止・再開のボタンと、小窓の「一時停止中」
   $('hold').hidden = mode !== 'run' && mode !== 'pause';
   $('hold').textContent = t(mode === 'pause' ? 'resume' : 'hold');
@@ -306,7 +308,8 @@ function showHold() { // 一時停止・再開のボタンと、小窓の「一�
   if (!c) return;
   const [b, badge] = c.children, on = mode === 'pause';
   b.hidden = $('hold').hidden; b.classList.toggle('on', on); b.ariaLabel = $('hold').textContent; b.title = b.ariaLabel + (keysOn ? ' (P)' : '');
-  badge.hidden = !on; badge.textContent = t('badge');
+  const end = ended && !session; // 本体を見ていなくても、止まったことに気づけるように
+  badge.hidden = !on && !end; badge.classList.toggle('end', end); badge.textContent = t(end ? 'badgeEnd' : 'badge');
 }
 // 処理状態：いつも下端に出す。決まった文言ではなく、実際の状態から決める
 let net = 'check', loading = ''; // net: 外部通信を禁止できているか。loading: ダウンロード中のもの（tr・sr）
@@ -319,8 +322,17 @@ function showLocal() {
   set('sTr', t('sTr', on && queue.length > 1 ? t('waiting', queue.length) : st[tr]), tr === 'na' ? 'bad' : tr === 'on' ? 'ok' : '');
   set('sNet', t('sNet', st[net]), net === 'open' ? 'bad' : net === 'blocked' ? 'ok' : '');
 }
-// 外部通信の禁止が効いているかを、通信の起きないアドレス（data:）で確かめる。禁止されていれば失敗する
-function checkNet() { return fetch('data:,x').then(() => 'open', () => 'blocked').then(x => { net = x; showLocal(); }); }
+// 外部通信の禁止が効いているかを確かめる。通信の起きないアドレス（data:）をわざと読み、Chrome が止めたときに知らせてくる
+// 「いま効いている規則」が、決めた規則とまったく同じかを見る。画像だけ許すような、一部だけ緩めた規則も見つかる
+const POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+async function checkNet() {
+  const told = new Promise(ok => {
+    document.addEventListener('securitypolicyviolation', e => { if (e.originalPolicy === POLICY && e.disposition === 'enforce') ok('blocked'); });
+    setTimeout(ok, 2000, 'open');
+  });
+  net = await fetch('data:,x').then(() => 'open', () => told);
+  showLocal();
+}
 function lockLangs(on) { for (const id of ['src', 'dst', 'swap']) $(id).disabled = on; }
 function setUi(k) {
   ui = k;
@@ -457,7 +469,8 @@ function resetLive(c = conf) { live = {en: '', ja: '', tr: c.tr, langs: c.langs}
 
 /* ---------- 準備 ---------- */
 async function checkLocal(k) {
-  if (!SR?.available) return {state: 'unavailable', opt: null};
+  // 指定に対応していないブラウザでは、音声が外部に送られるおそれがあるので始めない
+  if (!SR?.available || !('processLocally' in SR.prototype)) return {state: 'unavailable', opt: null};
   let best = {state: 'unavailable', opt: null};
   const rank = ['unavailable', 'downloadable', 'downloading', 'available'];
   // 会議向けのモデルを優先し、なければ標準のモデルを使う
@@ -605,6 +618,7 @@ function stop(s) {
   try { s.rec?.stop(); } catch {}
   s.close(); s.drop();
   if (session === s) session = null;
+  ended = true;
   if (s.switching) setMode('check'); else setMode('ready', 'stopped'); // 言語の切り替え中なら、確認が済むまで開始させない（前の言語で始まるのを防ぐ）
 }
 // 波形：実際に届いている音の大きさを、左へ流して表示する
@@ -771,7 +785,7 @@ async function openPip() {
   d.body.className = 'pip';
   const root = d.createElement('div'); root.className = 'log'; d.body.append(root);
   const ctl = d.createElement('div'), hold = d.createElement('button'), badge = d.createElement('div');
-  ctl.className = 'ctl'; badge.className = 'badge'; ctl.append(hold, badge); d.body.append(ctl);
+  ctl.className = 'ctl'; badge.className = 'badge'; badge.setAttribute('role', 'status'); ctl.append(hold, badge); d.body.append(ctl);
   hold.onclick = toggleHold; showHold();
   const v = {root, els: [], live: null};
   pipWin.addEventListener('keydown', onKey);
