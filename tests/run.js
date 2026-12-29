@@ -106,6 +106,15 @@ const cases = {
     await p.evaluate(() => T.recs[1].emit([['new', true]])); await p.waitForFunction(() => document.querySelector('.ja').textContent === 'JA:new');
     assert.equal(await p.locator('.row:not(.live)').count(), 1);
   },
+  async '入れ替えボタン・波形・使い方の表示'(p) {
+    assert.equal(await p.locator('.steps li:visible').count(), 3);
+    await p.click('#swap'); await p.waitForSelector('#go:enabled'); assert.deepEqual([await p.inputValue('#src'), await p.inputValue('#dst')], ['ja', 'en']);
+    const max = () => p.evaluate(() => Math.max(...[...document.querySelectorAll('#bars i')].map(e => new DOMMatrix(getComputedStyle(e).transform).d)));
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); await p.waitForFunction(() => document.getElementById('lv').value > 0.3); await p.waitForTimeout(300); assert.ok(await max() > 0.3);
+    await p.evaluate(() => T.recs[0].emit([['x', true]])); await p.waitForFunction(() => document.querySelector('.ja').textContent === 'ja>en:x'); assert.equal(await p.locator('.steps li:visible').count(), 0);
+    await p.click('#swap'); await p.waitForFunction(() => T.recs[1]?.track); assert.equal(await p.evaluate(() => T.recs[1].lang), 'en-US');
+    await p.click('#go'); await p.waitForTimeout(200); assert.ok(await max() < 0.15);
+  },
   async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input, [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);
     assert.deepEqual(await p.evaluate(() => [document.documentElement.translate, document.querySelector('meta[name=google]').content]), [false, 'notranslate']);
@@ -152,6 +161,7 @@ const cases = {
     const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save')]);
     assert.match(fs.readFileSync(await d.path(), 'utf8'), /JA:<b>hi<\/b>\r\n<b>hi<\/b>/);
     await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.ja'));
+    assert.ok(await p.evaluate(() => { const w = documentPictureInPicture.window; return Math.abs(w.document.querySelector('.log').getBoundingClientRect().height - w.innerHeight) < 1; })); // 字幕が小窓いっぱいに出る
     await p.evaluate(() => T.recs[0].emit([['next', true]]));
     await p.waitForFunction(() => [...documentPictureInPicture.window.document.querySelectorAll('.row:not(.live) .ja')].map(x => x.textContent).join() === 'JA:<b>hi</b>,JA:next');
     await p.click('#pip'); await p.waitForFunction(() => !documentPictureInPicture.window);

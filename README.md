@@ -49,7 +49,7 @@ Sound from the PC → 1. Capture → 2. Speech to text → 3. Translation → Ca
 | 3. Translation | Translation (`Translator`) | Turns that text into the target language |
 
 - **Steps 2 and 3 are AI models that run on your PC.** They are downloaded during the first setup and then run locally. No cloud AI is used, and there is no usage fee.
-- **While someone is speaking, you see a provisional translation (in blue).** When the utterance ends, the whole of it is translated again and fixed. Between languages with different word order, the provisional text can change a lot.
+- **While someone is speaking, you see a provisional translation (in color).** When the utterance ends, the whole of it is translated again and fixed. Between languages with different word order, the provisional text can change a lot.
 - **Finished utterances are translated first, in order.** The latest unfinished one is translated only when nothing else is waiting, which helps to keep delays from building up.
 - **If speech recognition stops, for example after silence, it reconnects by itself.** Unfinished speech is kept.
 
