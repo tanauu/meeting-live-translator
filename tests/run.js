@@ -15,7 +15,7 @@ const mock = o => {
     start(t) { this.track = t; setTimeout(() => this.onstart?.()); } stop() { setTimeout(() => this.onend()); } abort() { this.stop(); }
     emit(list, idx = 0) { this.onresult({resultIndex: idx, results: list.map(([t, f]) => Object.assign([{transcript: t}], {isFinal: f}))}); }
   };
-  window.Translator = {availability: async x => x.sourceLanguage === o.dlLang ? 'downloadable' : o.tr || 'available', create: async x => { if (o.tr === 'downloadable') gesture(); o.tr = 'available'; const tag = x.sourceLanguage + x.targetLanguage === 'enja' ? 'JA:' : x.sourceLanguage + '>' + x.targetLanguage + ':'; return {translate: async s => { T.tr.push(s); await new Promise(r => setTimeout(r, s.startsWith('hang') ? 7000 : s.startsWith('slow') ? 300 : 5)); return tag + s; }}; }};
+  window.Translator = {availability: async x => x.sourceLanguage === o.dlLang ? 'downloadable' : o.tr || 'available', create: async x => { if (o.tr === 'downloadable') gesture(); o.tr = 'available'; const tag = x.sourceLanguage + x.targetLanguage === 'enja' ? 'JA:' : x.sourceLanguage + '>' + x.targetLanguage + ':'; return {translate: async s => { T.tr.push(s); if (s.startsWith('fail')) throw new Error('fake'); if (s.startsWith('stuck')) await new Promise(() => {}); await new Promise(r => setTimeout(r, s.startsWith('hang') ? 7000 : s.startsWith('slow') ? 300 : 5)); return tag + s; }}; }};
   if (!o.realCapture) navigator.mediaDevices.getDisplayMedia = async () => {
     if (o.deny) throw new DOMException('x', 'NotAllowedError');
     if (o.noAudio) return new MediaStream();
@@ -195,6 +195,64 @@ const cases = {
     assert.match((await saved(`T.recs.at(-1).emit([['hang', true]]); ${save}`)).join(), /未確定.*hang/); // 翻訳が返らなければ、未確定と書いて保存する
     assert.equal(await p.textContent('#save'), '保存'); assert.ok(await p.isEnabled('#save'));
   },
+  async '前の会議の結果が次の会議に混ざらない'(p) {
+    const late = (list) => p.evaluate(list => T.recs[0].emit(list), list), all = () => p.evaluate(() => rows.map(x => x.en + '=' + x.ja)), idle = () => p.waitForFunction(() => rows.every(x => x.done) && !working);
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); await late([['old', true], ['old half', false]]);
+    await p.evaluate(() => { T.recs[0].stop = () => {}; document.getElementById('go').click(); }); // 終わるのが遅い音声認識
+    await p.click('#go'); await p.waitForFunction(() => T.recs[1]?.track); await p.evaluate(() => T.recs[1].emit([['new half', false]]));
+    await late([['old late', true]]); await late([['old late half', false]]); await p.evaluate(() => T.recs[0].onend()); await p.waitForTimeout(200);
+    assert.equal(await p.evaluate(() => live.en), 'new half'); assert.equal(await p.evaluate(() => T.recs.length), 2); // 前の会議が終わっても、次の会議に影響しない
+    await p.evaluate(() => T.recs[1].emit([['new', true]])); await idle(); assert.deepEqual(await all(), ['old=JA:old', 'new=JA:new']);
+    // 停止してから言語を変えた後に、前の会議の最後の言葉が届いても、元の言語として訳す
+    await p.evaluate(() => { T.recs[1].stop = () => {}; document.getElementById('go').click(); }); await p.selectOption('#src', 'fr'); await p.waitForSelector('#go:enabled');
+    await p.evaluate(() => T.recs[1].emit([['last a', true], ['last b', true]])); await p.evaluate(() => T.recs[1].emit([['last c', true]])); await idle();
+    assert.deepEqual((await all()).slice(2), ['last a=JA:last a', 'last b=JA:last b', 'last c=JA:last c']); assert.deepEqual(await p.evaluate(() => rows.map(x => x.langs[0]).join()), 'en,en,en,en,en');
+  },
+  async '翻訳に失敗しても次の発言を訳す'(p) {
+    const said = () => p.evaluate(() => rows.map(x => x.ja)), emit = l => p.evaluate(l => T.recs[0].emit(l), l);
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    await emit([['fail 1', true], ['next 1', true]]); await p.waitForFunction(() => rows.length === 2 && rows.every(x => x.done)); assert.match((await said())[0], /翻訳できませんでした/); assert.equal((await said())[1], 'JA:next 1');
+    await emit([['fail half', false]]); await p.waitForTimeout(50); await emit([['next half', false]]); await p.waitForFunction(() => live.ja === 'JA:next half'); // 途中の訳の失敗
+    await emit([['next 2', true]]); await p.waitForFunction(() => rows[2]?.ja === 'JA:next 2');
+    // 翻訳が返ってこないときも、待ち続けない
+    await p.evaluate(() => { try { trLimit = 300; } catch {} }); await emit([['stuck 1', true], ['next 3', true]]); await p.waitForFunction(() => rows[4]?.ja === 'JA:next 3', null, {timeout: 2500}); assert.match((await said())[3], /翻訳できませんでした/);
+    await emit([['stuck half', false]]); await p.waitForTimeout(50); await emit([['next 4', true]]); await p.waitForFunction(() => rows[5]?.ja === 'JA:next 4', null, {timeout: 2500});
+    assert.equal(await p.evaluate(() => document.body.dataset.mode), 'run');
+  },
+  async '言語の切り替え中に停止しても戻る'(p) {
+    const slow = () => p.evaluate(() => { const a = Translator.availability; Translator.availability = async x => { await new Promise(r => setTimeout(r, 300)); return a(x); }; }), n = () => p.evaluate(() => T.recs.length);
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); await slow(); await p.evaluate(() => { T.recs[0].stop = () => {}; });
+    await p.evaluate(() => { const s = document.getElementById('src'); s.value = 'fr'; s.dispatchEvent(new Event('change')); document.getElementById('go').click(); });
+    await p.evaluate(() => T.recs[0].emit([['said a', true], ['said b', true]])); await p.evaluate(() => T.recs[0].emit([['said c', true]])); // 元の言語の、最後の言葉
+    await p.evaluate(() => document.getElementById('go').click()); // 確認が済む前に、もう一度開始を押す
+    await p.waitForTimeout(500); if (await n() === 1) await p.click('#go'); await p.waitForFunction(() => T.recs[1]?.track); await p.waitForTimeout(400);
+    assert.deepEqual(await p.evaluate(() => [document.body.dataset.mode, T.recs.length, T.recs[1].lang, T.recs[0].track.readyState, T.recs[1].track.readyState]), ['run', 2, 'fr-FR', 'ended', 'live']);
+    await p.evaluate(() => T.recs[1].emit([['bonjour', true]])); await p.waitForFunction(() => rows.length === 4 && rows.every(x => x.done));
+    assert.deepEqual(await p.evaluate(() => rows.map(x => x.langs[0] + ':' + x.ja)), ['en:JA:said a', 'en:JA:said b', 'en:JA:said c', 'fr:fr>ja:bonjour']);
+    // 切り替えの確認に失敗しても、停止したまま固まらない
+    await p.evaluate(() => { let first = true; const a = Translator.availability; Translator.availability = async x => { if (first) { first = false; await new Promise(r => setTimeout(r, 200)); throw new Error('fake'); } return a(x); }; const s = document.getElementById('src'); s.value = 'en'; s.dispatchEvent(new Event('change')); document.getElementById('go').click(); });
+    await p.waitForSelector('#go:enabled'); await p.waitForFunction(() => document.body.dataset.mode === 'ready'); assert.ok(await p.isEnabled('#src'));
+    await p.click('#go'); await p.waitForFunction(() => T.recs[2]?.track); assert.equal(await p.evaluate(() => T.recs[2].lang), 'en-US');
+  },
+  // 速さは PC の混み具合で変わるので、主に「書き換えた数」と「読んだ数」が、件数で増えないことを確かめる
+  async '1,200 件の字幕でも重くならない'(p) {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.log'));
+    const cost = n => p.evaluate(async n => {
+      while (rows.length < n - 10) rows.push({t: '10:00:00', en: 'e' + rows.length, ja: 'j' + rows.length, langs: ['en', 'ja'], done: true});
+      render(); const said = Array.from({length: n - 10}, () => ['old', true]); let reads = 0;
+      const emit = tail => { const list = [...said, ...tail].map(([t, f]) => Object.assign([{transcript: t}], {isFinal: f})); T.recs[0].onresult({resultIndex: said.length, results: new Proxy(list, {get(o, k) { if (/^\d+$/.test(String(k))) reads++; return o[k]; }})}); };
+      emit([['warm', false]]); await new Promise(r => setTimeout(r, 50));
+      let changes = 0; const obs = [document, documentPictureInPicture.window.document].map(d => { const o = new MutationObserver(l => { changes += l.length; }); o.observe(d.querySelector('.log'), {childList: true, subtree: true, characterData: true, attributes: true}); return o; });
+      reads = 0; const ms = [];
+      for (let i = 0; i < 10; i++) { const a = performance.now(); emit([['now ' + i, false]]); document.getElementById('log').scrollHeight; ms.push(performance.now() - a); await new Promise(r => setTimeout(r, 15)); }
+      for (let i = 0; i < 10; i++) { const a = performance.now(); emit([['done ' + rows.length, true]]); ms.push(performance.now() - a); said.push(['x', true]); }
+      while (rows.some(x => !x.done) || working) await new Promise(r => setTimeout(r, 10));
+      obs.forEach(o => o.disconnect()); return {changes, reads, ms: ms.sort((a, b) => a - b)[10], shown: document.querySelectorAll('#log .row').length, last: rows.at(-1).ja};
+    }, n);
+    const a = await cost(300), b = await cost(1200); console.log('    300 件', JSON.stringify(a), '\n    1,200 件', JSON.stringify(b));
+    assert.ok(b.changes <= a.changes * 1.5 && b.reads <= a.reads * 1.5, JSON.stringify([a, b])); assert.ok(b.ms < 50, `${b.ms} ms`); assert.ok(b.shown <= 251); assert.match(b.last, /^JA:done/);
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save').then(() => p.click('#saveYes'))]); assert.equal(fs.readFileSync(await d.path(), 'utf8').match(/^\ufeff?\[/gm).length, 1200);
+  },
   async '途中の字幕の前半が欠けない'(p) {
     const st = () => p.evaluate(() => [rows.map(x => x.en), live.en]), emit = (l, i) => p.evaluate(([l, i]) => T.recs.at(-1).emit(l, i), [l, i]);
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
@@ -347,8 +405,10 @@ const cases = {
   const launch = {channel: 'chromium', ignoreDefaultArgs: ['--mute-audio'], args: ['--auto-select-tab-capture-source-by-title=TONE', '--autoplay-policy=no-user-gesture-required']};
   const b = await chromium.launch(launch);
   let ng = 0;
-  const [k, n] = (process.argv[2] || '1/1').split('/').map(Number); // 例: 1/3 で、3 つに分けた 1 つ目だけ
-  for (const [name, c] of Object.entries(cases).filter((_, i) => i % n === k - 1)) {
+  const arg = process.argv[2] || '1/1', [k, n] = arg.split('/').map(Number); // 例: 1/3 で、3 つに分けた 1 つ目だけ。数字でなければ、名前にその文字を含むテストだけ
+  const list = Object.entries(cases).filter(([name], i) => n ? i % n === k - 1 : name.includes(arg));
+  if (!list.length) { console.log('当てはまるテストがない'); process.exit(1); }
+  for (const [name, c] of list) {
     const [opt, fn] = Array.isArray(c) ? c : [{}, c], 
       // 設定の記憶は、実際の使い方と同じ通常のプロファイルで確かめる
       dir = opt.profile && fs.mkdtempSync(path.join(os.tmpdir(), 'lmt-')), ctx = dir ? await chromium.launchPersistentContext(dir, launch) : await b.newContext(), p = await ctx.newPage(), errs = [];

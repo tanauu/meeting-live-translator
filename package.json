@@ -1,6 +1,6 @@
 {
   "name": "meeting-live-translator",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Live English-to-Japanese captions for online meetings (single HTML file)",
   "scripts": { "test": "node tests/run.js" },

@@ -186,7 +186,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.1.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.1.1'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -417,7 +417,13 @@ function render() {
 
 /* ---------- 翻訳：確定した発言を順番に優先し、空いていれば途中の発言の最新だけを訳す ---------- */
 const queue = [];
-let working = false, liveDone = '';
+let working = false, liveDone = '', trLimit = 10000;
+// 翻訳が返ってこないと、後の発言がすべて待たされるので、時間を区切ってあきらめる
+async function translate(tr, text) {
+  const ac = new AbortController(); let id;
+  const late = new Promise((_, no) => { id = setTimeout(() => { no(new Error('translation timed out')); ac.abort(); }, trLimit); });
+  try { return await Promise.race([tr.translate(text, {signal: ac.signal}), late]); } finally { clearTimeout(id); }
+}
 async function pump() {
   if (working) return;
   working = true;
@@ -425,12 +431,12 @@ async function pump() {
     for (;;) {
       if (queue.length) {
         const x = queue.shift();
-        try { x.ja = await x.tr.translate(x.en); } catch (e) { x.ja = t('rowFail'); console.error(e); }
+        try { x.ja = await translate(x.tr, x.en); } catch (e) { x.ja = t('rowFail'); console.error(e); }
         x.done = true; changed.push(x);
       } else if (live.en && live.en !== liveDone) {
         const cur = live, en = live.en;
         liveDone = en;
-        try { const ja = await cur.tr.translate(en); if (cur === live) live.ja = ja; } catch (e) { console.error(e); }
+        try { const ja = await translate(cur.tr, en); if (cur === live) live.ja = ja; } catch (e) { console.error(e); }
       } else break;
       render();
     }
@@ -444,7 +450,10 @@ function commit(en) {
   live.ja = '';
   rows.push(x); queue.push(x);
 }
-function resetLive() { live = {en: '', ja: '', tr: translator, langs: [src, dst]}; liveDone = ''; }
+// 発言の言語と翻訳機は、選択欄ではなく、その音声認識を始めたときのもの（conf）に合わせる。
+// 言語を変えた後に、前の言語の言葉が遅れて届いても、取り違えないように
+let conf = {tr: null, langs: [src, dst]};
+function resetLive(c = conf) { live = {en: '', ja: '', tr: c.tr, langs: c.langs}; liveDone = ''; }
 
 /* ---------- 準備 ---------- */
 async function checkLocal(k) {
@@ -457,6 +466,7 @@ async function checkLocal(k) {
   }
   return best;
 }
+function recheck() { return check().catch(e => { setMode('ng'); setMsg('checkFail', e.message); }); }
 async function check() {
   setMode('check');
   if (!SR || !window.Translator || !navigator.mediaDevices?.getDisplayMedia) {
@@ -523,7 +533,7 @@ async function start() {
 
   const s = session = {track, drop, stopped: false, paused: false, idle: false, rec: null, phrases: true, fails: 0, close() {}};
   for (const t of stream.getTracks()) t.addEventListener('ended', () => stop(s));
-  resetLive();
+  conf = {tr: translator, langs: [src, dst]}; resetLive();
   showRun();
   watchLevel(s, stream);
   listen(s);
@@ -553,6 +563,8 @@ function listen(s) {
   if (local.opt.quality) r.quality = local.opt.quality;
   const terms = $('terms').value.split(/[,、\n]/).map(x => x.trim()).filter(Boolean).slice(0, 100);
   if (s.phrases && terms.length && window.SpeechRecognitionPhrase) try { r.phrases = terms.map(x => new SpeechRecognitionPhrase(x, 3)); } catch (e) { console.warn(e); }
+  const mine = conf;
+  resetLive();
   let fatal = '', wait = 100, settled = 0;
   r.onresult = e => {
     if (born !== epoch || (session && session !== s)) return; // 消去の前、または前回の翻訳の結果
@@ -566,7 +578,7 @@ function listen(s) {
       if (!e.results[i].isFinal) interim = join(interim, t);
       else if (i >= e.resultIndex) { commit(t); fin = true; }
     }
-    if (fin) resetLive();
+    if (fin) resetLive(mine);
     live.en = interim.trim();
     render(); pump();
   };
@@ -578,8 +590,8 @@ function listen(s) {
   r.onstart = () => { r.running = true; showLocal(); };
   r.onend = () => {
     r.ended = true; r.running = false; showLocal(); // 音声認識は無音などで勝手に終わるので、つなぎ直す
-    if (live.en && (session === s || !session)) { commit(live.en); resetLive(); render(); pump(); }
-    else if (session === s) resetLive();
+    if (live.en && (session === s || !session)) { commit(live.en); resetLive(mine); render(); pump(); }
+    else if (session === s) resetLive(mine);
     if (s.stopped) return;
     if (fatal) { stop(s); setMsg('srStop', fatal); return; }
     if (s.paused) return rest(s);
@@ -593,7 +605,7 @@ function stop(s) {
   try { s.rec?.stop(); } catch {}
   s.close(); s.drop();
   if (session === s) session = null;
-  setMode('ready', 'stopped');
+  if (s.switching) setMode('check'); else setMode('ready', 'stopped'); // 言語の切り替え中なら、確認が済むまで開始させない（前の言語で始まるのを防ぐ）
 }
 // 波形：実際に届いている音の大きさを、左へ流して表示する
 const bars = Array.from({length: 36}, () => $('bars').appendChild(document.createElement('i'))), levels = bars.map(() => 0);
@@ -629,15 +641,20 @@ async function changeLang(e) {
   $('src').value = src; $('dst').value = dst;
   store.set('src', src); store.set('dst', dst);
   const s = session;
-  if (!s) return check();
+  if (!s) return recheck();
   // 翻訳中：共有はそのままで、音声認識と翻訳だけを切り替える
-  lockLangs(true);
+  lockLangs(true); s.switching = true;
   let x;
   try { x = await look(); if (!x.ng && !x.need) await getTranslator(); }
-  catch (err) { stop(s); setMsg('switchFail', err.message); return; }
-  if (s.stopped) return check();
-  if (x.ng || x.need) { stop(s); return check(); }
-  local = x.local; need = x; s.phrases = true;
+  catch (err) {
+    s.switching = false;
+    if (s.stopped) return recheck();
+    stop(s); setMsg('switchFail', err.message); return;
+  }
+  s.switching = false;
+  if (s.stopped) return recheck(); // 切り替えの途中で停止された。ここで初めて、次を開始できるようにする
+  if (x.ng || x.need) { stop(s); return recheck(); }
+  local = x.local; need = x; s.phrases = true; conf = {tr: translator, langs: [src, dst]};
   showRun();
   if (s.idle) resetLive(); // 一時停止中：再開したときに新しい言語で始まる
   else try { s.rec.abort(); } catch {} // onend で、新しい言語でつなぎ直す
@@ -772,7 +789,7 @@ $('only').onclick = () => {
 };
 applyTheme(); applyFs(); applyOnly(); setUi(store.get('ui') === 'ja' ? 'ja' : 'en');
 checkNet();
-check().catch(e => { setMode('ng'); setMsg('checkFail', e.message); });
+recheck();
 </script>
 </body>
 </html>
