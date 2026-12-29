@@ -39,8 +39,9 @@ Chrome says that you are sharing your screen, but only this page receives it. Th
 
 | Button | What it does |
 |---|---|
+| Options / Fold | While translating, the top panel shrinks to one line so that the captions get more space. Press "Options" to change languages, text size or settings. It returns to normal when you stop |
 | Pause / Resume | Stops the captions while keeping the screen share. What is said while paused cannot be recovered. The small window has the same button at the top right |
-| My microphone | Translates your own speech too. See [Your microphone](#your-microphone) |
+| My microphone | Translates your own speech too. The icon is crossed out when off and filled in when on. See [Your microphone](#your-microphone) |
 | Translation only | Hides the original text, in the small window too. The saved text still contains both |
 | Compact mode | Shrinks the small window to a thin strip that shows only the translation of the current utterance (or the last one). Chrome does not allow the window to be transparent |
 | Save | Saves the original and translated text as a text file, after asking you to confirm |
@@ -55,9 +56,10 @@ Press "My microphone" to turn it on. Your speech is then translated too, shown w
 - **It is always off at first.** The tool does not remember that you turned it on, so it is off again each time you stop or open the page. Pausing keeps it on.
 - **Your voice is captured even while you are muted in Teams.** Words you say to yourself, or people near you, may be captured too. Turn it off when you do not need it.
 - The microphone is open only while translation is running. Pausing, stopping or turning it off closes it. While it is on, the small window shows "Mic on".
-- The tool assumes that you speak the target language (such as Japanese) and translates it into the meeting language. If you speak the meeting language, change "I speak" next to the button. You can change it while translating. Only the chosen language is recognized.
+- In the one-line view while translating, the note about muting disappears after 10 seconds, and the microphone icon with "On" remains.
+- The tool assumes that you speak the target language (such as Japanese) and translates it into the meeting language. If you speak the meeting language, change "I speak" next to the button (in the one-line view, only the language list is shown, once the microphone is on). You can change it while translating. Only the chosen language is recognized.
 - The first time, you need to allow the microphone and download the data for your language. You may have to press the button twice. Do this before the meeting.
-- **Push to talk**: tick this and turn the microphone on, and your voice is captured only while you hold "Hold to talk" or the `V` key. While you are not holding it, the microphone stays open but no sound is received. It keeps listening for 0.3 seconds after you let go, so that your last word is not cut off.
+- **Push to talk**: tick this (under "Options" in the one-line view) and turn the microphone on, and your voice is captured only while you hold "Hold to talk" or the `V` key. While you are not holding it, the microphone stays open but no sound is received. It keeps listening for 0.3 seconds after you let go, so that your last word is not cut off.
   - Example: stay muted in Teams, say it in your own language, then read the translation aloud in the meeting.
   - The key does not work while you are using Teams, so "Hold to talk" in the small window is the reliable way.
   - Compact mode does not show your own speech, so turn it off when you want to read the translation.

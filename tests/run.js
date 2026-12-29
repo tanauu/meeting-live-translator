@@ -364,8 +364,9 @@ const cases = {
     assert.equal(await p.textContent('#mic'), '自分のマイク：オフ'); assert.ok(await p.isHidden('#micNote'));
     await p.click('#go'); await rec('en-US'); await p.waitForTimeout(100); assert.deepEqual(await get(() => [T.ask, T.recs.length]), [0, 1]); assert.match(await p.textContent('#sMic'), /オフ/);
     await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.ctl')); const pipMic = () => get(() => { const b = documentPictureInPicture.window.document.querySelector('.badge.mic'); return b.getClientRects().length ? b.textContent : ''; }); assert.equal(await pipMic(), '');
+    assert.ok(await p.isVisible('#mic .cut')); // オフは斜線入り
     // オン：自分の日本語を、会議の言語に訳す。相手の字幕と混ざらない
-    await p.click('#mic'); await rec('ja-JP'); assert.equal(await p.textContent('#mic'), '自分のマイク：オン'); assert.ok(await p.isVisible('#micNote')); assert.equal(await pipMic(), 'マイクオン'); assert.match(await p.textContent('#sMic'), /動作中/); assert.ok(await get(() => T.recs.every(r => r.processLocally)));
+    await p.click('#mic'); await rec('ja-JP'); assert.equal(await p.textContent('#mic'), '自分のマイク：オン'); assert.ok(await p.isHidden('#mic .cut')); assert.ok(await p.isVisible('#micNote')); assert.equal(await pipMic(), 'マイクオン'); assert.match(await p.textContent('#sMic'), /動作中/); assert.ok(await get(() => T.recs.every(r => r.processLocally)));
     await say('en-US', [['We should move the', true]]); await say('ja-JP', [['はい。', true]]); await say('en-US', [['release', false]]); await say('ja-JP', [['確認し', false]]);
     await p.waitForFunction(() => live.ja === 'JA:release' && me.live.ja === 'ja>en:確認し'); assert.deepEqual(await p.$$eval('.live', e => e.map(x => [x.hidden, x.querySelector('.ja').textContent])), [[false, 'JA:release'], [false, 'ja>en:確認し']]);
     await say('en-US', [['release.', true]]); await say('ja-JP', [['確認します', true]]); assert.deepEqual(await all(), ['JA:We should move the release.', '自:ja>en:はい。', '自:ja>en:確認します']); // 間に相づちが入っても、相手の文はつながる
@@ -415,6 +416,24 @@ const cases = {
     await p.evaluate(() => { gain = .3; }); await p.waitForTimeout(500); assert.match(await text(), /自分の声の認識が止まりました/); // 音が戻っても、マイクの理由は残す
     await p.evaluate(() => { gain = 0; }); await p.waitForTimeout(300); await p.evaluate(() => { skip += 21000; }); await has('音が届いていません'); await p.evaluate(() => { gain = .3; }); await p.waitForFunction(() => document.getElementById('msg').hidden);
   },
+  '会議中は操作パネルをたたむ': [{mini: true}, async p => {
+    const h = () => p.$eval('.deck', e => e.getBoundingClientRect().height), top = () => p.$eval('.panel', e => e.getBoundingClientRect().top), vis = async ids => { const o = []; for (const x of ids) if (await p.isVisible(x)) o.push(x); return o; };
+    await p.setViewportSize({width: 980, height: 700}); const all = ['h1', '#src', '#swap', '#dst', 'summary', '#ui'], h0 = await h(), t0 = await top();
+    assert.deepEqual(await vis([...all, '#more']), all);
+    await p.click('#go'); await p.waitForFunction(() => session?.rec.running);
+    assert.deepEqual(await vis([...all, '#bars', '#st', '#mic', '#hold', '#go', '#more']), ['#bars', '#st', '#mic', '#hold', '#go', '#more']); assert.ok(await h() < 60, '1 行に収まる: ' + await h()); assert.ok(await top() < t0 / 2);
+    // マイクをオンにしても 1 行。注意書きは 10 秒で消える
+    await p.evaluate(() => { const s = setTimeout; window.setTimeout = (f, ms, ...a) => s(f, ms === 10000 ? 300 : ms, ...a); }); await p.click('#mic'); await p.waitForFunction(() => me?.rec.running); assert.ok(await p.isVisible('#micNote')); assert.ok(await p.isVisible('#micAs')); assert.deepEqual(await p.$eval('#mic', e => [e.ariaLabel, getComputedStyle(e, '::after').content]), ['自分のマイク：オン', '"オン"']); await p.waitForFunction(() => document.body.classList.contains('noted')); assert.ok(await p.isHidden('#micNote')); assert.ok(await h() < 60);
+    for (const k of ['ja', 'en']) { await p.evaluate(k => { setUi(k); ptt = true; showMic(); }, k); assert.ok(await p.isVisible('#talk')); assert.ok(await h() < 60, '押して話すも 1 行に収まる: ' + k); } await p.evaluate(() => { setUi('ja'); ptt = false; showMic(); });
+    // 開くと、言語も設定も使える。開閉や警告で欄が縮んでも、最新の字幕を追い続ける。上を読んでいる間は動かさない
+    await p.evaluate(() => { for (let i = 0; i < 40; i++) session.rec.emit([['line ' + i, true]]); }); await p.waitForFunction(() => rows.length === 40 && rows.every(x => x.done)); const end = () => p.waitForFunction(() => { const e = document.getElementById('log'); return e.scrollHeight - e.scrollTop - e.clientHeight < 3; });
+    await end(); await p.click('#more'); assert.equal(await p.getAttribute('#more', 'aria-expanded'), 'true'); assert.deepEqual(await vis(all), all); await end();
+    await p.evaluate(() => { setMsg('silent'); render(); }); await end(); await p.evaluate(() => { setMsg(); session.rec.emit([['last', true]]); }); await p.waitForFunction(() => rows.at(-1).ja === 'JA:last'); await end();
+    await p.evaluate(() => { document.getElementById('log').scrollTop = 100; }); await p.waitForTimeout(100); await p.click('#more'); await p.waitForTimeout(100); assert.equal(await p.$eval('#log', e => e.scrollTop), 100);
+    // 一時停止中もたたんだまま。警告は出る。停止すると元に戻る
+    await p.click('#hold'); assert.ok(await p.isHidden('#src')); assert.equal(await p.textContent('#hold'), '再開'); await p.evaluate(() => setMsg('silent')); assert.ok(await p.isVisible('#msg'));
+    await p.click('#go'); assert.deepEqual(await vis([...all, '#more']), all); await p.evaluate(() => setMsg()); assert.equal(await h(), h0);
+  }],
   async '押している間だけ聞く'(p) {
     const st = () => p.evaluate(() => [me.track.enabled, !!talking]), hears = x => p.waitForFunction(x => me?.track.enabled === x, x), tk = p.locator('#talk');
     assert.ok(!await p.isChecked('#ptt')); await p.check('#ptt'); await p.click('#mic'); assert.ok(await tk.isHidden()); await p.click('#go'); await p.waitForFunction(() => me?.rec.running);
@@ -652,7 +671,7 @@ const cases = {
       // 設定の記憶は、実際の使い方と同じ通常のプロファイルで確かめる
       dir = opt.profile && fs.mkdtempSync(path.join(os.tmpdir(), 'lmt-')), ctx = dir ? await chromium.launchPersistentContext(dir, launch) : await b.newContext(), p = await ctx.newPage(), errs = [];
     p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message));
-    try { await p.addInitScript(mock, opt); await p.goto(url); await p.waitForFunction(() => !/確認中|Checking/.test(document.getElementById('go').textContent)); if (!opt.join) await p.evaluate(() => { joinOn = false; }); await fn(p, ctx); assert.deepEqual(errs, []); console.log('OK  ' + name); }
+    try { await p.addInitScript(mock, opt); await p.goto(url); await p.waitForFunction(() => !/確認中|Checking/.test(document.getElementById('go').textContent)); if (!opt.join) await p.evaluate(() => { joinOn = false; }); if (!opt.mini) await p.evaluate(() => { full = true; showMini(); }); await fn(p, ctx); assert.deepEqual(errs, []); console.log('OK  ' + name); }
     catch (e) { ng++; console.log('NG  ' + name + '\n    ' + e.message); }
     await ctx.close(); if (dir) fs.rmSync(dir, {recursive: true, force: true});
   }

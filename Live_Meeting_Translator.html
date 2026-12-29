@@ -59,6 +59,25 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-v
 .settings .row2 label{margin:0;display:inline-flex;align-items:center;gap:8px}
 .row2 [type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--main)}
 textarea{display:block;width:100%;margin-top:6px;font:inherit;background:var(--sunk);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+#more{display:none}
+body:is([data-mode=run],[data-mode=pause]) #more{display:block;justify-self:end;height:32px;margin:4px 0 -50px;z-index:1} /* 開いたときは「設定」と同じ行の右端 */
+/* 会議中：操作盤を 1 行にまとめ、字幕を広く見せる。言語・設定は #more で開く */
+body.mini .app>.bar,body.mini .settings,body.mini .langs label,body.mini #swap,body.mini .mybox label:has(#ptt),body.mini .mybox:has(#mic[aria-pressed=false]) label,body.mini.noted #micNote{display:none}
+body.mini .deck{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 12px}
+body.mini :is(.langs,.status,.mybox){display:contents}
+body.mini #bars{order:1;height:24px}
+body.mini #bars i:nth-child(-n+26){display:none}
+body.mini #st{order:2;flex:1 1 130px;text-wrap:balance;font-size:14px;color:var(--sub)}
+body.mini .mybox label{order:3}
+body.mini .mybox label span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+body.mini :is(#mic,#talk){order:4;margin:0}
+body.mini :is(#hold,#go){order:5;min-height:36px;min-width:0;padding:6px 14px;font-size:14px;flex:none;border-radius:8px}
+body.mini #micText{display:none}
+body.mini #mic::after{content:attr(data-short)}
+body.mini #talk{min-width:7.5em}
+body.mini #more{order:6;margin:0;height:auto;padding:6px 8px}
+body.mini #micNote{order:7}
+body.mini #msg{order:8;flex:1 1 100%}
 /* 字幕 */
 .panel{flex:1;min-height:180px;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .panel .bar{padding:8px 10px 8px 18px;border-bottom:1px solid var(--line)}
@@ -129,7 +148,13 @@ body.pip .time{display:none}
 body.pip .log{padding-right:54px}
 .mybox{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px 12px;align-items:center;margin-left:auto}
 .mybox select{margin-left:4px}
-#mic[aria-pressed=true]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--main);margin-right:7px}
+/* オフは斜線入り、オンは塗りつぶしのマイク */
+#mic{display:inline-flex;align-items:center;gap:6px}
+#mic svg{width:20px;height:20px;flex:none}
+#mic[aria-pressed=false] svg{color:var(--sub)}
+#mic[aria-pressed=true]{font-weight:600}
+#mic[aria-pressed=true] rect{fill:currentColor}
+#mic[aria-pressed=true] .cut{display:none}
 /* 押している間だけ聞くボタン（本体と小窓） */
 .talk{touch-action:none;user-select:none;min-width:8.5em;font-weight:600}
 .talk.on,.talk.on:hover:enabled{background:var(--main);color:var(--onmain);border-color:var(--main)}
@@ -164,8 +189,9 @@ body.slim .row{padding:0;margin:0;background:none}
       <button id="hold" hidden></button>
       <button id="go" disabled>Checking…</button>
     </div>
-    <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span><div class="mybox"><label><span data-t="micAs">I speak</span> <select id="micAs"><option value="dst"></option><option value="src"></option></select></label><label><input type="checkbox" id="ptt"> <span data-t="ptt">Push to talk</span></label><button id="mic" aria-pressed="false"></button><button id="talk" class="talk" hidden></button></div><span id="micNote" hidden></span></div>
+    <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span><div class="mybox"><label><span data-t="micAs">I speak</span> <select id="micAs"><option value="dst"></option><option value="src"></option></select></label><label><input type="checkbox" id="ptt"> <span data-t="ptt">Push to talk</span></label><button id="mic" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.500 21h7"/><path class="cut" d="M4 3l16 18"/></svg><span id="micText"></span></button><button id="talk" class="talk" hidden></button></div><span id="micNote" hidden></span></div>
     <div id="msg" role="alert" hidden></div>
+    <button id="more" class="quiet" aria-expanded="false"></button>
     <details class="settings">
       <summary data-t="settings">Settings</summary>
       <div class="row2">
@@ -203,7 +229,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.8.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.9.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -218,7 +244,8 @@ let local = {opt: null}, need = null; // need: ダウンロードが要るもの
 /* ---------- 画面の文言（英語・日本語） ---------- */
 const TX = {
   en: {
-    mic: on => `My microphone: ${on ? 'on' : 'off'}`, micBusy: 'Preparing the microphone…', micBadge: 'Mic on', ptt: 'Push to talk', talk: 'Hold to talk', talking: 'Listening…',
+    mic: on => `My microphone: ${on ? 'on' : 'off'}`, micBusy: 'Preparing the microphone…', onOff: on => on ? 'On' : 'Off', micBadge: 'Mic on', ptt: 'Push to talk', talk: 'Hold to talk', talking: 'Listening…',
+    more: 'Options', less: 'Fold',
     pttNote: key => `Your voice is captured only while you hold "Hold to talk"${key ? ' or the V key' : ''}, even while you are muted in Teams.${key ? ' The key works only while this page or the small window is selected.' : ''}`, me: 'You', micAs: 'I speak', sMic: x => `Microphone: ${x}`,
     micNote: 'Your voice is captured even while you are muted in Teams. Turn this off when you do not need it.',
     micNext: 'Translation is ready. Press the microphone button once more to download the speech recognition data.', micAgain: 'The microphone was turned off, because data for your language is needed. Press the microphone button again.',
@@ -261,7 +288,8 @@ const TX = {
     switchFail: e => `Could not switch languages: ${e}`, confirmClear: 'Clear all captions on screen?', checkFail: e => `Something went wrong while checking: ${e}`
   },
   ja: {
-    mic: on => `自分のマイク：${on ? 'オン' : 'オフ'}`, micBusy: 'マイクを準備中…', micBadge: 'マイクオン', ptt: '押している間だけ聞く', talk: '押して話す', talking: '聞いています',
+    mic: on => `自分のマイク：${on ? 'オン' : 'オフ'}`, micBusy: 'マイクを準備中…', onOff: on => on ? 'オン' : 'オフ', micBadge: 'マイクオン', ptt: '押している間だけ聞く', talk: '押して話す', talking: '聞いています',
+    more: '言語・設定', less: 'たたむ',
     pttNote: key => `「押して話す」${key ? 'か V キー' : ''}を押している間だけ、声を聞き取ります（Teams でミュートしていても聞き取ります）。${key ? 'キーは、この画面か小窓を選んでいるときだけ使えます。' : ''}`, me: '自分', micAs: '自分が話す言語', sMic: x => `マイク：${x}`,
     micNote: 'Teams でミュートしていても、話した声を聞き取ります。要らないときはオフにしてください。',
     micNext: '翻訳の準備ができました。音声認識のデータを取るため、マイクのボタンをもう一度押してください。', micAgain: '自分の言語のデータが必要なため、マイクをオフにしました。マイクのボタンをもう一度押してください。',
@@ -323,10 +351,16 @@ function setMode(m, ...status) {
   $('go').textContent = TX[ui].go[m];
   $('go').disabled = m === 'check' || m === 'busy' || m === 'ng';
   $('lv').hidden = m !== 'run';
-  document.body.dataset.mode = m;
+  document.body.dataset.mode = m; showMini();
   showHold(); showLocal();
   lockLangs(m === 'check' || m === 'busy');
   setSt(...status);
+}
+// 会議中は操作盤をたたむ。開いたかどうかは、このページを開いている間だけ覚える
+let full = false;
+function showMini() {
+  document.body.classList.toggle('mini', !full && (mode === 'run' || mode === 'pause'));
+  $('more').textContent = t(full ? 'less' : 'more'); $('more').setAttribute('aria-expanded', full);
 }
 let ended = false; // 一度始めた翻訳が止まっている
 function showHold() { // 一時停止・再開のボタンと、小窓の「一時停止中」
@@ -374,7 +408,7 @@ function setUi(k) {
   $('pip').textContent = t(pipWin ? 'pipClose' : 'pipOpen');
   if (pipWin) { pipWin.document.title = t('pipTitle'); pipWin.document.documentElement.lang = k; }
   for (const d of [document, pipWin?.document]) d?.documentElement.style.setProperty('--me', JSON.stringify(t('me')));
-  showMic();
+  showMic(); showMini();
   $('go').textContent = TX[ui].go[mode]; showHold(); showSave(); showLocal(); $('ver').textContent = t('ver', VERSION);
   for (const o of $('theme').options) o.textContent = TX[ui].themes[o.value];
   showKeys();
@@ -420,12 +454,17 @@ function addRow(v, i, before) {
   x.i = i; o.time.textContent = x.t; setLang(o, x.langs); o.ja.textContent = x.ja; o.en.textContent = x.en;
   return o;
 }
+const atEnd = r => r.scrollHeight - r.scrollTop - r.clientHeight < 60;
 function build(v, keep) { // v.els は rows[v.from] から後ろの字幕
   const r = v.root, d = r.ownerDocument;
   v.from = Math.max(0, rows.length - keep); v.els = []; v.emptyUi = '';
   v.empty = d.createElement('div'); v.empty.className = 'empty';
   v.older = d.createElement('button'); v.older.className = 'older'; v.older.onclick = () => showOlder(v);
   r.replaceChildren(v.empty, v.older);
+  if (!v.watch) { // 警告や操作盤の開閉で字幕の欄が縮んでも、最新を見ていたら最新のままにする
+    v.end = true; r.addEventListener('scroll', () => { v.end = atEnd(r); });
+    v.watch = new d.defaultView.ResizeObserver(() => { if (v.end) r.scrollTop = r.scrollHeight; }); v.watch.observe(r);
+  }
   v.live = makeRow(r, 'row live'); v.mine = makeRow(r, 'row live me'); v.last = null;
 }
 function showOlder(v) {
@@ -436,7 +475,7 @@ function showOlder(v) {
 }
 function render() {
   for (const v of views) {
-    const r = v.root, keep = v === views[0] ? KEEP : KEEP_PIP, stick = r.scrollHeight - r.scrollTop - r.clientHeight < 60;
+    const r = v.root, keep = v === views[0] ? KEEP : KEEP_PIP, stick = v.end || atEnd(r);
     if (!v.live || v.from + v.els.length > rows.length) build(v, keep);
     for (let i = v.from + v.els.length; i < rows.length; i++) v.els.push(addRow(v, i, v.live.el));
     for (const x of changed) { const o = rows[x.i] === x && v.els[x.i - v.from]; if (o) { o.ja.textContent = x.ja; o.en.textContent = x.en; } } // 消去された発言は無視する
@@ -771,7 +810,9 @@ let micOn = false, micBusy = false, micOk = false, me = null, lastMic = null, mi
 let micAs = store.get('mic') === 'src' ? 'src' : 'dst'; // 自分が話す言語：翻訳先と同じ（dst）か、会議と同じ（src）
 const micPair = () => micAs === 'src' ? [src, dst] : [dst, src];
 function showMic() {
-  $('mic').textContent = micBusy ? t('micBusy') : t('mic', micOn); $('mic').disabled = $('micAs').disabled = micBusy;
+  const name = micBusy ? t('micBusy') : t('mic', micOn);
+  $('micText').textContent = name; $('mic').ariaLabel = name; $('mic').dataset.short = micBusy ? '…' : t('onOff', micOn); // たたんだ表示では「オン」「オフ」だけ
+  $('mic').disabled = $('micAs').disabled = micBusy;
   $('mic').setAttribute('aria-pressed', micOn); $('micNote').hidden = !micOn; $('micNote').textContent = ptt ? t('pttNote', keysOn) : t('micNote');
   $('ptt').checked = ptt; showTalk($('talk'));
   $('micAs').options[0].textContent = TX[ui].lang[dst]; $('micAs').options[1].textContent = TX[ui].lang[src]; $('micAs').value = micAs;
@@ -810,7 +851,7 @@ $('ptt').onchange = () => {
   hush(); clearTimeout(tail);
   ptt = $('ptt').checked; store.set('ptt', ptt ? '1' : '0');
   if (me) me.track.enabled = !ptt;
-  showMic();
+  showMic(); showNote();
 };
 async function lookMic() {
   const [a, b] = micPair(), [tr, x] = await Promise.all([Translator.availability({sourceLanguage: a, targetLanguage: b}), checkLocal(a)]);
@@ -837,7 +878,7 @@ $('mic').onclick = async () => {
     stream = await getMic(); // 始める前なら、許可だけ済ませて、すぐ閉じる
     micOk = true;
     if (s?.stopped) return shut(stream); // 許可を待つ間に停止された
-    micOn = true; clash = 0; setMsg();
+    micOn = true; clash = 0; setMsg(); showNote();
   } catch (e) { setMsg(...micErr(e)); }
   finally { micBusy = false; showMic(); }
   if (micOn && session && !session.paused) micStart(session, stream); else shut(stream);
@@ -846,6 +887,8 @@ $('micAs').onchange = () => {
   micAs = $('micAs').value; store.set('mic', micAs);
   if (me) { micStop(); micStart(session); }
 };
+let noteId = 0; // 会議中にたたんだ表示では、注意書きは 10 秒だけ出す（マイクがオンなのは、ボタンでわかる）
+function showNote() { clearTimeout(noteId); document.body.classList.remove('noted'); noteId = setTimeout(() => document.body.classList.add('noted'), 10000); }
 function micOff() { micOn = false; micStop(); showMic(); }
 function micStop() {
   micRun++;
@@ -939,6 +982,7 @@ async function changeLang(e) {
 $('go').onclick = () => mode === 'run' || mode === 'pause' ? stop(session) : mode === 'prepare' ? prepare() : start();
 function toggleHold() { if (session) (session.paused ? resume : pause)(session); }
 $('hold').onclick = toggleHold;
+$('more').onclick = () => { full = !full; showMini(); };
 for (const id of ['src', 'dst']) for (const k in LANGS) $(id).add(new Option('', k));
 if (LANGS[store.get('src')] && LANGS[store.get('dst')] && store.get('src') !== store.get('dst')) { src = store.get('src'); dst = store.get('dst'); }
 $('src').value = src; $('dst').value = dst;
