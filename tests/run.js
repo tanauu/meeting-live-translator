@@ -384,6 +384,15 @@ const cases = {
     // 開き直すと必ずオフ。話す言語だけ覚えている
     await reopen(p, () => micAs === 'src'); assert.equal(await get(() => micOn), false); assert.equal(await get(() => T.ask), 0);
   }],
+  async '自分が話す言語の選択肢'(p) {
+    const opts = () => p.$$eval('#micAs option', e => e.map(x => x.textContent));
+    assert.deepEqual(await opts(), ['日本語', '英語']); // 翻訳先、会議の順
+    await p.click('#ui'); assert.deepEqual(await opts(), ['Japanese', 'English']); await p.click('#ui');
+    await p.selectOption('#src', 'fr'); assert.deepEqual(await opts(), ['日本語', 'フランス語']);
+    await p.click('#swap'); assert.deepEqual(await opts(), ['フランス語', '日本語']);
+    await reopen(p, () => src === 'ja'); assert.deepEqual(await opts(), ['フランス語', '日本語']);
+    for (const k of ['ja', 'en']) { await p.evaluate(k => setUi(k), k); assert.doesNotMatch(await p.evaluate(() => document.documentElement.textContent.replace(document.querySelector('script').textContent, '')), /\[object|undefined/); }
+  },
   'マイクの失敗で会議の字幕を止めない': [{micErr: 'NotAllowedError'}, async p => {
     const ok = async () => { await p.waitForFunction(() => document.body.dataset.mode === 'run' && session.rec.running); await p.evaluate(() => { rows.length = 0; session.rec.emit([['fine', true]]); }); await p.waitForFunction(() => rows[0]?.ja === 'JA:fine'); };
     const on = async () => { await p.click('#mic'); await p.waitForFunction(() => me?.rec.running); }, off = () => p.waitForFunction(() => !micOn && !me && document.getElementById('mic').getAttribute('aria-pressed') === 'false' && T.mics.every(x => x.readyState === 'ended')), msg = x => p.waitForFunction(x => document.getElementById('msg').textContent.includes(x), x);

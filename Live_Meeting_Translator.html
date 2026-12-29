@@ -197,7 +197,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.5.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.5.1'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -764,7 +764,7 @@ const micPair = () => micAs === 'src' ? [src, dst] : [dst, src];
 function showMic() {
   $('mic').textContent = micBusy ? t('micBusy') : t('mic', micOn); $('mic').disabled = micBusy;
   $('mic').setAttribute('aria-pressed', micOn); $('micNote').hidden = !micOn;
-  $('micAs').options[0].textContent = L(dst); $('micAs').options[1].textContent = L(src); $('micAs').value = micAs;
+  $('micAs').options[0].textContent = TX[ui].lang[dst]; $('micAs').options[1].textContent = TX[ui].lang[src]; $('micAs').value = micAs;
   showHold(); showLocal();
 }
 async function lookMic() {
