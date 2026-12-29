@@ -415,6 +415,37 @@ const cases = {
     await p.evaluate(() => { gain = .3; }); await p.waitForTimeout(500); assert.match(await text(), /自分の声の認識が止まりました/); // 音が戻っても、マイクの理由は残す
     await p.evaluate(() => { gain = 0; }); await p.waitForTimeout(300); await p.evaluate(() => { skip += 21000; }); await has('音が届いていません'); await p.evaluate(() => { gain = .3; }); await p.waitForFunction(() => document.getElementById('msg').hidden);
   },
+  async '押している間だけ聞く'(p) {
+    const st = () => p.evaluate(() => [me.track.enabled, !!talking]), hears = x => p.waitForFunction(x => me?.track.enabled === x, x), tk = p.locator('#talk');
+    assert.ok(!await p.isChecked('#ptt')); await p.check('#ptt'); await p.click('#mic'); assert.ok(await tk.isHidden()); await p.click('#go'); await p.waitForFunction(() => me?.rec.running);
+    assert.deepEqual(await st(), [false, false]); assert.match(await p.textContent('#micNote'), /V キー/); assert.match(await p.textContent('#sMic'), /準備完了|待機/);
+    // V キー：押している間だけ。押しっぱなしの繰り返しでは変わらない
+    await p.focus('#log'); await p.keyboard.down('v'); await p.keyboard.down('v'); assert.deepEqual(await st(), [true, true]); assert.equal(await tk.textContent(), '聞いています');
+    await p.evaluate(() => { window.r0 = me.rec; me.rec.emit([['確認し', false]]); }); await p.keyboard.up('v'); assert.equal((await st())[1], false); await hears(false);
+    await p.waitForFunction(() => rows.some(x => x.me && x.en === '確認し' && x.done)); await p.waitForFunction(() => me.rec !== r0 && me.rec.running); assert.deepEqual(await st(), [false, false]); // 言いかけも確定し、次に備える
+    // すぐ押し直したら、聞き続ける
+    await p.keyboard.down('v'); await p.keyboard.up('v'); await p.keyboard.down('v'); await p.waitForTimeout(450); assert.deepEqual(await st(), [true, true]);
+    // 離したことがわからなくても、画面が選ばれなくなったら止める
+    await p.evaluate(() => window.dispatchEvent(new Event('blur'))); await hears(false); await p.keyboard.up('v');
+    // ボタン：外で離しても止まる
+    const box = await tk.boundingBox(); await p.mouse.move(box.x + 9, box.y + 9); await p.mouse.down(); assert.deepEqual(await st(), [true, true]); await p.mouse.move(5, 5); assert.deepEqual(await st(), [true, true]); await p.mouse.up(); await hears(false);
+    await tk.focus(); await p.keyboard.down(' '); assert.deepEqual(await st(), [true, true]); await p.keyboard.up(' '); await hears(false);
+    // 小窓のボタンと V キー。小窓で押したとき、本体が選ばれなくなっても続く
+    await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.talk')); const pip = (type, sel, C, o) => p.evaluate(([type, sel, C, o]) => { const w = documentPictureInPicture.window; w.document.querySelector(sel).dispatchEvent(new w[C](type, {bubbles: true, view: w, ...o})); }, [type, sel, C, o]);
+    assert.ok(await p.evaluate(() => documentPictureInPicture.window.document.querySelector('.badge.mic').hidden));
+    await pip('pointerdown', '.talk', 'PointerEvent', {button: 0}); await p.evaluate(() => window.dispatchEvent(new Event('blur'))); assert.deepEqual(await st(), [true, true]); await pip('pointerup', '.talk', 'PointerEvent', {}); await hears(false);
+    await pip('keydown', '.log', 'KeyboardEvent', {key: 'v'}); assert.deepEqual(await st(), [true, true]); await pip('keyup', '.log', 'KeyboardEvent', {key: 'V'}); await hears(false);
+    await pip('keydown', '.log', 'KeyboardEvent', {key: 'v'}); await p.click('#pip'); await hears(false); // 押したまま小窓が閉じた
+    // 押したまま一時停止・言語の変更：再開後は、押し直すまで聞かない
+    await p.focus('#log'); await p.keyboard.down('v'); await p.keyboard.press('p'); await p.waitForFunction(() => !me && !talking); await p.keyboard.up('v'); await p.keyboard.press('p'); await p.waitForFunction(() => me?.rec.running); assert.deepEqual(await st(), [false, false]);
+    // 用語の入力中・ショートカットがオフのとき・Shift 付きでは、V で聞き始めない
+    await p.click('summary'); await p.click('#terms'); await p.keyboard.type('v'); assert.equal(await p.inputValue('#terms'), 'v'); assert.deepEqual(await st(), [false, false]);
+    await p.focus('#log'); await p.keyboard.press('Shift+V'); assert.deepEqual(await st(), [false, false]);
+    await p.uncheck('#keys'); await p.focus('#log'); await p.keyboard.down('v'); assert.deepEqual(await st(), [false, false]); await p.keyboard.up('v'); assert.doesNotMatch(await p.textContent('#micNote'), /V キー/); await p.check('#keys');
+    // 途中で切り替えると、すぐ変わる。選んだことは覚え、マイクはオフに戻る
+    await p.uncheck('#ptt'); assert.deepEqual(await st(), [true, false]); assert.ok(await tk.isHidden()); await p.check('#ptt'); assert.deepEqual(await st(), [false, false]);
+    await reopen(p, () => ptt); assert.ok(await p.isChecked('#ptt')); assert.equal(await p.evaluate(() => micOn), false);
+  },
   'マイクをオフにした直後の保存': [{}, async p => {
     p.on('dialog', d => d.accept());
     await p.click('#mic'); await p.click('#go'); await p.waitForFunction(() => me?.rec.running && session.rec.running);
@@ -502,7 +533,7 @@ const cases = {
     await inPip('?'); assert.ok(await p.isHidden('#help')); await inPip('S', {shiftKey: true}); await mode('ready'); await inPip('S', {shiftKey: true}); await p.waitForTimeout(100); await mode('ready'); // 小窓からは停止だけ
     assert.ok(await inPip('s', {ctrlKey: true})); assert.ok(await p.isHidden('#ask')); await inPip('w'); await p.waitForFunction(() => !documentPictureInPicture.window);
     // 一覧と保存
-    await key('?'); assert.ok(await p.isVisible('#help')); assert.equal(await p.locator('#keyList tr').count(), 9); await key('t'); assert.ok(!await get(() => only)); await key('Escape'); assert.ok(await p.isHidden('#help'));
+    await key('?'); assert.ok(await p.isVisible('#help')); assert.equal(await p.locator('#keyList tr').count(), 10); await key('t'); assert.ok(!await get(() => only)); await key('Escape'); assert.ok(await p.isHidden('#help'));
     await get(() => { rows.push({t: '1', en: 'a', ja: 'b', langs: ['en', 'ja'], done: true}); render(); addEventListener('keydown', e => { window.stopped = e.defaultPrevented; }); });
     await key('Control+s'); assert.ok(await p.isVisible('#ask')); assert.ok(await get(() => stopped)); await key('Escape');
     // 入力中やリストの選択中は動かない。マウスで選んだ後は、リストから外れる

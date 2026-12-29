@@ -57,6 +57,10 @@ Press "My microphone" to turn it on. Your speech is then translated too, shown w
 - The microphone is open only while translation is running. Pausing, stopping or turning it off closes it. While it is on, the small window shows "Mic on".
 - The tool assumes that you speak the target language (such as Japanese) and translates it into the meeting language. If you speak the meeting language, change "I speak" next to the button. You can change it while translating. Only the chosen language is recognized.
 - The first time, you need to allow the microphone and download the data for your language. You may have to press the button twice. Do this before the meeting.
+- **Push to talk**: tick this and turn the microphone on, and your voice is captured only while you hold "Hold to talk" or the `V` key. While you are not holding it, the microphone stays open but no sound is received. It keeps listening for 0.3 seconds after you let go, so that your last word is not cut off.
+  - Example: stay muted in Teams, say it in your own language, then read the translation aloud in the meeting.
+  - The key does not work while you are using Teams, so "Hold to talk" in the small window is the reliable way.
+  - Compact mode does not show your own speech, so turn it off when you want to read the translation.
 - Use earphones. With speakers, the microphone picks up the other people and their words may appear twice.
 - Two speech recognizers run at the same time, so the PC works harder. If your PC cannot do this, the microphone turns itself off and the meeting captions continue.
 - The translation is not sent or read aloud to the other people.
@@ -77,6 +81,7 @@ Press "My microphone" to turn it on. Your speech is then translated too, shown w
 | `T` | Translation only |
 | `C` | Compact mode |
 | `M` | My microphone on / off |
+| `V` | Talk while holding it (with "Push to talk") |
 | `+` `-` | Text size |
 | `Ctrl` + `S` | Save (asks first) |
 | `?` | Show the list |
@@ -162,7 +167,7 @@ Chrome's own traffic, such as downloading models, is not covered by this display
 
 - The microphone is used only when you turn it on. Your voice is also recognized only on the PC, and no recording is kept.
 - What people say is kept in memory only while the page is open. It is not written to `Live_Meeting_Translator.html` or to Chrome's saved data.
-- The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the display settings (the language you speak, text size, translation only, compact mode, appearance, joining sentences and shortcuts on or off) are kept.
+- The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the display settings (the language you speak, push to talk, text size, translation only, compact mode, appearance, joining sentences and shortcuts on or off) are kept.
 - The page is not allowed to connect to anything outside (Content-Security-Policy). This does not cover Chrome's own traffic, such as downloading the language data.
 - Speech recognition always runs on the PC. There is no option to use cloud speech recognition.
 - Spell check and writing suggestions are turned off in the terms box. With Chrome's enhanced spell check, typed text would be sent to Google.

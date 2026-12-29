@@ -130,8 +130,14 @@ body.pip .log{padding-right:54px}
 .mybox{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px 12px;align-items:center;margin-left:auto}
 .mybox select{margin-left:4px}
 #mic[aria-pressed=true]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--main);margin-right:7px}
+/* 押している間だけ聞くボタン（本体と小窓） */
+.talk{touch-action:none;user-select:none;min-width:8.5em;font-weight:600}
+.talk.on,.talk.on:hover:enabled{background:var(--main);color:var(--onmain);border-color:var(--main)}
+.ctl button.talk{display:block;width:auto;min-width:88px;height:28px;padding:0 8px;font-size:12px}
+.ctl button.talk::before{content:none}
 #micNote{flex:1 1 100%;font-size:13px;color:var(--warn)}
 body.pip:has(.badge:not([hidden])) .log{padding-right:108px}
+body.pip:has(.talk:not([hidden])) .log{padding-right:112px}
 body.only .en{display:none}
 /* コンパクトモード（小窓だけ）：いまの発言、なければ直前の発言の訳だけを出す。長いときは末尾を、行の途中で切らずに見せる */
 body.slim{display:grid;align-content:center}
@@ -158,7 +164,7 @@ body.slim .row{padding:0;margin:0;background:none}
       <button id="hold" hidden></button>
       <button id="go" disabled>Checking…</button>
     </div>
-    <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span><div class="mybox"><label><span data-t="micAs">I speak</span> <select id="micAs"><option value="dst"></option><option value="src"></option></select></label><button id="mic" aria-pressed="false"></button></div><span id="micNote" data-t="micNote" hidden></span></div>
+    <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span><div class="mybox"><label><span data-t="micAs">I speak</span> <select id="micAs"><option value="dst"></option><option value="src"></option></select></label><label><input type="checkbox" id="ptt"> <span data-t="ptt">Push to talk</span></label><button id="mic" aria-pressed="false"></button><button id="talk" class="talk" hidden></button></div><span id="micNote" hidden></span></div>
     <div id="msg" role="alert" hidden></div>
     <details class="settings">
       <summary data-t="settings">Settings</summary>
@@ -197,7 +203,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.7.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.8.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -212,14 +218,15 @@ let local = {opt: null}, need = null; // need: ダウンロードが要るもの
 /* ---------- 画面の文言（英語・日本語） ---------- */
 const TX = {
   en: {
-    mic: on => `My microphone: ${on ? 'on' : 'off'}`, micBusy: 'Preparing the microphone…', micBadge: 'Mic on', me: 'You', micAs: 'I speak', sMic: x => `Microphone: ${x}`,
+    mic: on => `My microphone: ${on ? 'on' : 'off'}`, micBusy: 'Preparing the microphone…', micBadge: 'Mic on', ptt: 'Push to talk', talk: 'Hold to talk', talking: 'Listening…',
+    pttNote: key => `Your voice is captured only while you hold "Hold to talk"${key ? ' or the V key' : ''}, even while you are muted in Teams.${key ? ' The key works only while this page or the small window is selected.' : ''}`, me: 'You', micAs: 'I speak', sMic: x => `Microphone: ${x}`,
     micNote: 'Your voice is captured even while you are muted in Teams. Turn this off when you do not need it.',
     micNext: 'Translation is ready. Press the microphone button once more to download the speech recognition data.', micAgain: 'The microphone was turned off, because data for your language is needed. Press the microphone button again.',
     micDenied: 'The microphone is not allowed. Allow it with the icon in the address bar and in Windows privacy settings, then press the button again.', micNone: 'No microphone was found.', micLost: 'The microphone was disconnected, so it was turned off.',
     micFail: e => `The microphone could not be used: ${e}\nMeeting captions are not affected.`, micStop: e => `Recognition of your voice stopped (${e}). Meeting captions continue.`, micClash: 'This PC cannot recognize the meeting and your voice at the same time, so the microphone was turned off. Meeting captions continue.',
     joinOpt: 'Join split sentences', theme: 'Appearance', themes: {auto: 'Same as the PC', light: 'Light', dark: 'Dark'}, keys: 'Keyboard shortcuts', keyBtn: 'Show shortcuts', close: 'Close', keyTip: k => `Shortcut: ${k}`,
-    keyList: [['P', 'Pause / resume'], ['Shift + S', 'Start / stop'], ['W', 'Open / close the small window'], ['T', 'Translation only'], ['C', 'Compact mode'], ['M', 'My microphone on / off'], ['+  −', 'Text size'], ['Ctrl + S', 'Save (asks first)'], ['?', 'Show this list']],
-    keyNote: 'They work while this page or the small window is selected. They do not work while you are typing in Teams.\nIn the small window, you can use P, Shift + S (stop only), W, T, C, + and −, and M to turn the microphone off (or on again).',
+    keyList: [['P', 'Pause / resume'], ['Shift + S', 'Start / stop'], ['W', 'Open / close the small window'], ['T', 'Translation only'], ['C', 'Compact mode'], ['M', 'My microphone on / off'], ['V', 'Talk while holding it (push to talk)'], ['+  −', 'Text size'], ['Ctrl + S', 'Save (asks first)'], ['?', 'Show this list']],
+    keyNote: 'They work while this page or the small window is selected. They do not work while you are typing in Teams.\nIn the small window, you can use P, Shift + S (stop only), W, T, C, V, + and −, and M to turn the microphone off (or on again).',
     title: 'Live Meeting Translator', other: '日本語', lang: {en: 'English', fr: 'French', vi: 'Vietnamese', zh: 'Chinese', ja: 'Japanese'},
     local: 'Processed on this PC', sSr: x => `Speech recognition: ${x}`, sTr: x => `Translation: ${x}`, sNet: x => `Connections from this page: ${x}`, ver: v => `Version ${v}`,
     state: {check: 'checking', setup: 'needs setup', dl: 'downloading', ready: 'ready', on: 'running', link: 'connecting', held: 'paused', na: 'not available', off: 'off', blocked: 'blocked', open: 'NOT blocked'}, waiting: n => `running (${n} waiting)`,
@@ -254,14 +261,15 @@ const TX = {
     switchFail: e => `Could not switch languages: ${e}`, confirmClear: 'Clear all captions on screen?', checkFail: e => `Something went wrong while checking: ${e}`
   },
   ja: {
-    mic: on => `自分のマイク：${on ? 'オン' : 'オフ'}`, micBusy: 'マイクを準備中…', micBadge: 'マイクオン', me: '自分', micAs: '自分が話す言語', sMic: x => `マイク：${x}`,
+    mic: on => `自分のマイク：${on ? 'オン' : 'オフ'}`, micBusy: 'マイクを準備中…', micBadge: 'マイクオン', ptt: '押している間だけ聞く', talk: '押して話す', talking: '聞いています',
+    pttNote: key => `「押して話す」${key ? 'か V キー' : ''}を押している間だけ、声を聞き取ります（Teams でミュートしていても聞き取ります）。${key ? 'キーは、この画面か小窓を選んでいるときだけ使えます。' : ''}`, me: '自分', micAs: '自分が話す言語', sMic: x => `マイク：${x}`,
     micNote: 'Teams でミュートしていても、話した声を聞き取ります。要らないときはオフにしてください。',
     micNext: '翻訳の準備ができました。音声認識のデータを取るため、マイクのボタンをもう一度押してください。', micAgain: '自分の言語のデータが必要なため、マイクをオフにしました。マイクのボタンをもう一度押してください。',
     micDenied: 'マイクが許可されていません。アドレスバーのアイコンと、Windows のプライバシー設定で許可してから、もう一度押してください。', micNone: 'マイクが見つかりません。', micLost: 'マイクの接続が切れたため、オフにしました。',
     micFail: e => `マイクを使えませんでした：${e}\n会議の字幕には影響ありません。`, micStop: e => `自分の声の認識が止まりました（${e}）。会議の字幕は続いています。`, micClash: 'この PC では、会議の音と自分の声を同時に認識できないため、マイクをオフにしました。会議の字幕は続いています。',
     joinOpt: '途中で切れた文をつなぐ', theme: '画面の色', themes: {auto: 'PC の設定に合わせる', light: 'ライト', dark: 'ダーク'}, keys: 'キーボードショートカット', keyBtn: 'ショートカット一覧', close: '閉じる', keyTip: k => `ショートカット：${k}`,
-    keyList: [['P', '一時停止・再開'], ['Shift + S', '開始・停止'], ['W', '小窓を出す・閉じる'], ['T', '訳文だけ'], ['C', 'コンパクトモード'], ['M', '自分のマイクのオン・オフ'], ['+  −', '文字の大きさ'], ['Ctrl + S', '保存（確認が出る）'], ['?', 'この一覧を出す']],
-    keyNote: 'このページか小窓を選んでいるときに使えます。Teams を操作している間は効きません。\n小窓では P、Shift + S（停止だけ）、W、T、C、+、−、M（一度オンにした後）が使えます。',
+    keyList: [['P', '一時停止・再開'], ['Shift + S', '開始・停止'], ['W', '小窓を出す・閉じる'], ['T', '訳文だけ'], ['C', 'コンパクトモード'], ['M', '自分のマイクのオン・オフ'], ['V', '押している間だけ話す（「押している間だけ聞く」のとき）'], ['+  −', '文字の大きさ'], ['Ctrl + S', '保存（確認が出る）'], ['?', 'この一覧を出す']],
+    keyNote: 'このページか小窓を選んでいるときに使えます。Teams を操作している間は効きません。\n小窓では P、Shift + S（停止だけ）、W、T、C、V、+、−、M（一度オンにした後）が使えます。',
     title: '会議リアルタイム翻訳', other: 'English', lang: {en: '英語', fr: 'フランス語', vi: 'ベトナム語', zh: '中国語', ja: '日本語'},
     local: 'この PC の中で処理', sSr: x => `音声認識：${x}`, sTr: x => `翻訳：${x}`, sNet: x => `ページの外部通信：${x}`, ver: v => `バージョン ${v}`,
     state: {check: '確認中', setup: '準備が必要', dl: 'ダウンロード中', ready: '待機中', on: '動作中', link: '接続中', held: '一時停止中', na: '使えません', off: 'オフ', blocked: '禁止', open: '禁止できていません'}, waiting: n => `動作中（${n} 件待ち）`,
@@ -326,10 +334,10 @@ function showHold() { // 一時停止・再開のボタンと、小窓の「一�
   $('hold').textContent = t(mode === 'pause' ? 'resume' : 'hold');
   const c = pipWin?.document.querySelector('.ctl');
   if (!c) return;
-  const [b, badge, mb] = c.children, on = mode === 'pause';
+  const [b, badge, mb, tk] = c.children, on = mode === 'pause';
   b.hidden = $('hold').hidden; b.classList.toggle('on', on); b.ariaLabel = $('hold').textContent; b.title = b.ariaLabel + (keysOn ? ' (P)' : '');
   const end = ended && !session; // 本体を見ていなくても、止まったことに気づけるように
-  mb.hidden = !me; mb.textContent = t('micBadge');
+  mb.hidden = !me || ptt; mb.textContent = t('micBadge'); showTalk(tk);
   badge.hidden = !on && !end; badge.classList.toggle('end', end); badge.textContent = t(end ? 'badgeEnd' : 'badge');
 }
 // 処理状態：いつも下端に出す。決まった文言ではなく、実際の状態から決める
@@ -341,7 +349,7 @@ function showLocal() {
   const tr = on ? 'on' : idle(need?.needTr, loading === 'tr');
   set('sSr', t('sSr', st[sr]), sr === 'na' ? 'bad' : sr === 'on' ? 'ok' : '');
   set('sTr', t('sTr', on && queue.length > 1 ? t('waiting', queue.length) : st[tr]), tr === 'na' ? 'bad' : tr === 'on' ? 'ok' : '');
-  set('sMic', t('sMic', !micOn ? st.off : me?.rec?.running ? st.on : on ? st.link : mode === 'pause' ? st.held : st.ready), me?.rec?.running ? 'ok' : '');
+  set('sMic', t('sMic', !micOn ? st.off : me?.rec?.running ? ptt && !talking ? st.ready : st.on : on ? st.link : mode === 'pause' ? st.held : st.ready), me?.rec?.running ? 'ok' : '');
   set('sNet', t('sNet', st[net]), net === 'open' ? 'bad' : net === 'blocked' ? 'ok' : '');
 }
 // 外部通信の禁止が効いているかを確かめる。通信の起きないアドレス（data:）をわざと読み、Chrome が止めたときに知らせてくる
@@ -764,10 +772,46 @@ let micAs = store.get('mic') === 'src' ? 'src' : 'dst'; // 自分が話す言語
 const micPair = () => micAs === 'src' ? [src, dst] : [dst, src];
 function showMic() {
   $('mic').textContent = micBusy ? t('micBusy') : t('mic', micOn); $('mic').disabled = $('micAs').disabled = micBusy;
-  $('mic').setAttribute('aria-pressed', micOn); $('micNote').hidden = !micOn;
+  $('mic').setAttribute('aria-pressed', micOn); $('micNote').hidden = !micOn; $('micNote').textContent = ptt ? t('pttNote', keysOn) : t('micNote');
+  $('ptt').checked = ptt; showTalk($('talk'));
   $('micAs').options[0].textContent = TX[ui].lang[dst]; $('micAs').options[1].textContent = TX[ui].lang[src]; $('micAs').value = micAs;
   showHold(); showLocal();
 }
+/* 押している間だけ聞く：マイクは開いたまま、離している間は音を受け取らない（無音になる）。
+   離したことに気づけないと聞き続けてしまうので、ボタンやキーを離したときのほか、押した画面が選ばれなくなったときも離したとみなす */
+const TAIL = 300, SETTLE = 1500; // 離した後、語尾が切れないように待つ時間と、言いかけを確定させるまでの時間
+let ptt = store.get('ptt') === '1', talking = null, tail = 0; // talking: 押している画面（本体か小窓）
+function showTalk(b) {
+  b.hidden = !me || !ptt; b.classList.toggle('on', !!talking); b.textContent = t(talking ? 'talking' : 'talk');
+  b.title = keysOn ? t('keyTip', 'V') : '';
+}
+function talk(win) {
+  if (!ptt || !me || talking) return;
+  clearTimeout(tail); talking = win; me.track.enabled = true; showMic();
+}
+function hush(win = talking) { // win: 離した画面
+  if (!talking || talking !== win) return;
+  const m = me; talking = null; showMic();
+  tail = setTimeout(() => {
+    if (m.stopped) return;
+    m.track.enabled = false;
+    tail = setTimeout(() => { if (!m.stopped && m.live.en) try { m.rec.stop(); } catch {} }, SETTLE); // onend で確定し、つなぎ直す
+  }, TAIL);
+}
+function holdable(b, win) { // ボタンと、その画面での「離した」を見張る
+  b.onpointerdown = e => { if (e.button) return; try { b.setPointerCapture(e.pointerId); } catch {} talk(win); };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => hush(win);
+  b.oncontextmenu = e => e.preventDefault();
+  b.onkeydown = e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) talk(win); };
+  win.addEventListener('keyup', e => { if (['v', ' ', 'enter'].includes(e.key.toLowerCase())) hush(win); });
+  win.addEventListener('blur', () => hush(win)); win.addEventListener('pagehide', () => hush(win));
+}
+$('ptt').onchange = () => {
+  hush(); clearTimeout(tail);
+  ptt = $('ptt').checked; store.set('ptt', ptt ? '1' : '0');
+  if (me) me.track.enabled = !ptt;
+  showMic();
+};
 async function lookMic() {
   const [a, b] = micPair(), [tr, x] = await Promise.all([Translator.availability({sourceLanguage: a, targetLanguage: b}), checkLocal(a)]);
   if (tr === 'unavailable') throw ['noTr', L(a), L(b)];
@@ -807,7 +851,7 @@ function micStop() {
   micRun++;
   const m = me;
   if (!m) return;
-  me = null; m.stopped = true;
+  clearTimeout(tail); talking = null; me = null; m.stopped = true;
   try { m.rec?.stop(); } catch {}
   shut(m.stream); render(); showHold();
 }
@@ -821,7 +865,7 @@ async function micStart(s, stream) {
     stream ??= await getMic();
     if (stale()) return shut(stream);
     const m = me = {s, stream, track: stream.getAudioTracks()[0], opt: x.opt, conf: {tr, langs: [x.a, x.b]}, rec: null, live: null, phrases: true, fails: 0, stopped: false};
-    m.live = blank(m.conf, true);
+    m.live = blank(m.conf, true); m.track.enabled = !ptt;
     m.track.addEventListener('ended', () => { if (!m.stopped) { micOff(); setMsg('micLost'); } });
     listenMic(m); showMic();
   } catch (e) {
@@ -983,6 +1027,7 @@ function onKey(e) {
   let b;
   if (size) b = $(k === '-' ? 'minus' : 'plus');
   else if (k === '?') { if (!inPip) { e.preventDefault(); $('help').showModal(); } return; }
+  else if (k === 'v' && !e.shiftKey) { if (ptt && me) { e.preventDefault(); talk(e.view); } return; }
   else if (e.shiftKey) b = k === 's' && (!inPip || mode === 'run' || mode === 'pause') && $('go'); // 誤って止めないように Shift を付ける。共有の画面は本体に出るので、小窓からは始めない
   else if (k === 'm' && inPip && !micOk) return; // 許可を求める画面は本体に出るので、初めの 1 回は小窓から始めない
   else b = Object.hasOwn(KEYS, k) && $(KEYS[k]);
@@ -1009,7 +1054,8 @@ async function openPip() {
   const root = d.createElement('div'); root.className = 'log'; d.body.append(root);
   const ctl = d.createElement('div'), hold = d.createElement('button'), badge = d.createElement('div');
   ctl.className = 'ctl'; badge.className = 'badge'; badge.setAttribute('role', 'status'); const mb = d.createElement('div'); mb.className = 'badge mic';
-  ctl.append(hold, badge, mb); d.body.append(ctl);
+  const tk = d.createElement('button'); tk.className = 'talk'; holdable(tk, pipWin);
+  ctl.append(hold, badge, mb, tk); d.body.append(ctl);
   hold.onclick = toggleHold; showHold();
   const v = {root, els: [], live: null};
   pipWin.addEventListener('keydown', onKey);
@@ -1026,6 +1072,7 @@ $('only').onclick = () => {
   only = !only; store.set('only', only ? '1' : '0'); applyOnly();
   views.forEach((v, i) => { if (ends[i]) v.root.scrollTop = v.root.scrollHeight; }); // 最新を見ていたら、切り替えても最新のまま
 };
+holdable($('talk'), window);
 applyTheme(); applyFs(); applyOnly(); setUi(store.get('ui') === 'ja' ? 'ja' : 'en');
 checkNet();
 recheck();
