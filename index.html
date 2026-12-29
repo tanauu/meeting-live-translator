@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <!-- このページからの外部通信をすべて禁止する（中に書いたスクリプトとスタイルだけを許す） -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>会議リアルタイム翻訳</title>
+<title>Live Meeting Translator</title>
 <style id="css">
 :root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#14171c);--card:light-dark(#fff,#1e232b);--fg:light-dark(#1a1e25,#eef1f5);--sub:light-dark(#566070,#a3adbb);--line:light-dark(#d9dee6,#343c48);--main:light-dark(#0b5cad,#7db7f5);--onmain:light-dark(#fff,#10151c);--warn:light-dark(#8a4b00,#ffc47a);--fs:20px}
 *{box-sizing:border-box}
@@ -41,34 +41,35 @@ body.pip .time{display:none}
 <body>
 <main class="app">
   <div class="bar">
-    <h1>会議リアルタイム翻訳</h1>
-    <button id="go" class="main" disabled>確認中…</button>
-    <button id="pip">字幕を小窓で出す</button>
-    <button id="minus" aria-label="文字を小さく">A−</button>
-    <button id="plus" aria-label="文字を大きく">A＋</button>
-    <button id="save" disabled>保存</button>
-    <button id="clear" disabled>消去</button>
+    <h1 data-t="title">Live Meeting Translator</h1>
+    <button id="go" class="main" disabled>Checking…</button>
+    <button id="pip">Pop out captions</button>
+    <button id="minus" data-a="smaller" aria-label="Smaller text">A−</button>
+    <button id="plus" data-a="larger" aria-label="Larger text">A+</button>
+    <button id="save" disabled data-t="save">Save</button>
+    <button id="clear" disabled data-t="clear">Clear</button>
+    <button id="ui"></button>
   </div>
   <div class="bar langs">
-    <label>会議の言語 <select id="src"></select></label>
+    <label><span data-t="srcLabel">Meeting language</span> <select id="src"></select></label>
     <span aria-hidden="true">→</span>
-    <label>翻訳先 <select id="dst"></select></label>
+    <label><span data-t="dstLabel">Translate to</span> <select id="dst"></select></label>
   </div>
-  <div class="status"><span id="st" role="status"></span><meter id="lv" min="0" max="1" aria-label="音量" hidden></meter></div>
+  <div class="status"><span id="st" role="status"></span><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter></div>
   <div id="msg" role="alert" hidden></div>
   <details class="settings">
-    <summary>設定</summary>
-    <label>よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効。PC には保存しないので、閉じると消えます
+    <summary data-t="settings">Settings</summary>
+    <label><span data-t="terms"></span>
       <textarea id="terms" autocomplete="off" rows="2"></textarea></label>
   </details>
-  <div class="log" id="log" tabindex="0" aria-label="翻訳結果"></div>
+  <div class="log" id="log" tabindex="0" data-a="log" aria-label="Captions"></div>
 </main>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const LANGS = {en: ['英語', 'en-US'], fr: ['フランス語', 'fr-FR'], vi: ['ベトナム語', 'vi-VN'], zh: ['中国語', 'zh-CN', 'cmn-Hans-CN'], ja: ['日本語', 'ja-JP']}; // [表示名, 音声認識の言語（別名があれば順に試す）]
+const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
-const langName = k => LANGS[k][0], pair = () => ({sourceLanguage: src, targetLanguage: dst});
+const pair = () => ({sourceLanguage: src, targetLanguage: dst});
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const rows = [];            // 確定した発言 {t: 時刻, en: 原文, ja: 訳文, tr: 使う翻訳機, langs: [原文の言語, 訳文の言語]}（en・ja は名前だけで、言語は選んだもの）
 let live = {en: '', ja: '', tr: null, langs: [src, dst]}; // 話している途中の発言
@@ -76,19 +77,96 @@ let session = null, translator = null, pipWin = null;
 let mode = 'check';         // check | prepare | ready | busy | run | ng
 let local = {opt: null}, need = null; // need: ダウンロードが要るもの（look() の結果）
 
+/* ---------- 画面の文言（英語・日本語） ---------- */
+const TX = {
+  en: {
+    title: 'Live Meeting Translator', other: '日本語', lang: {en: 'English', fr: 'French', vi: 'Vietnamese', zh: 'Chinese', ja: 'Japanese'},
+    save: 'Save', clear: 'Clear', srcLabel: 'Meeting language', dstLabel: 'Translate to', settings: 'Settings',
+    smaller: 'Smaller text', larger: 'Larger text', level: 'Volume', log: 'Captions', empty: 'Translations will appear here.',
+    terms: 'Frequent terms and names (in the meeting language, separated by commas). They help speech recognition. Applied from the next start. Not saved on this PC, so they are gone when you close the page.',
+    pipOpen: 'Pop out captions', pipClose: 'Close pop-out', pipTitle: 'Captions', pipFail: e => `Could not open the pop-out: ${e}`,
+    go: {check: 'Checking…', prepare: 'Set up (first time only)', ready: 'Start', busy: 'Please wait…', run: 'Stop', ng: 'Not available'},
+    noBrowser: 'This browser is not supported. Open this page in the latest Google Chrome on a PC.',
+    noTr: (a, b) => `Translation from ${a} to ${b} is not available in this browser. Update Chrome. It may also be blocked by your company's settings.`,
+    noSr: a => `On-device speech recognition for ${a} is not available on this PC. Update Chrome or choose another language.`,
+    needBoth: (a, b) => `${a} → ${b}: translation and speech recognition data will be downloaded to this PC (press the button twice).`,
+    needTr: (a, b) => `${a} → ${b}: translation data will be downloaded to this PC.`,
+    needSr: a => `${a}: speech recognition data will be downloaded to this PC.`,
+    ready: 'Ready.', trPrep: 'Preparing translation data…', trDl: n => `Downloading translation data… ${n}%`,
+    srDl: 'Downloading speech recognition data… (this can take a few minutes)', srFail: 'speech recognition data could not be downloaded',
+    next: 'Translation data is ready. Press the button again to download the speech recognition data.',
+    wait: 'Speech recognition data is not ready yet. Wait a moment, then press the button again.',
+    prepFail: e => `Setup failed: ${e}\nCheck your network and free disk space, then press the button again.`,
+    pick: 'Choose what to share, and turn on audio sharing.', denied: 'Screen sharing was canceled or is not allowed.',
+    capFail: e => `Could not capture audio: ${e}`,
+    noAudio: 'No audio was shared. Press "Start" again, choose "Entire screen", and turn on "Also share system audio".',
+    trFail: e => `Could not start translation: ${e}`, rowFail: '(could not be translated)',
+    running: (a, b) => `Translating ${a} → ${b} (speech recognition and translation run on this PC)`,
+    srStop: e => `Speech recognition stopped (${e}).`, srStartFail: e => `Could not start speech recognition: ${e}`, stopped: 'Stopped.',
+    silent: 'No sound for 20 seconds. This is fine if nobody is speaking.\nIf you can hear someone, set the output device in Windows "Sound" settings to the earphones you use for the meeting.',
+    switchFail: e => `Could not switch languages: ${e}`, confirmClear: 'Clear all captions on screen?', checkFail: e => `Something went wrong while checking: ${e}`
+  },
+  ja: {
+    title: '会議リアルタイム翻訳', other: 'English', lang: {en: '英語', fr: 'フランス語', vi: 'ベトナム語', zh: '中国語', ja: '日本語'},
+    save: '保存', clear: '消去', srcLabel: '会議の言語', dstLabel: '翻訳先', settings: '設定',
+    smaller: '文字を小さく', larger: '文字を大きく', level: '音量', log: '翻訳結果', empty: 'ここに翻訳が出ます。',
+    terms: 'よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効。PC には保存しないので、閉じると消えます',
+    pipOpen: '字幕を小窓で出す', pipClose: '小窓を閉じる', pipTitle: '字幕', pipFail: e => `小窓を開けませんでした：${e}`,
+    go: {check: '確認中…', prepare: '準備する（初回のみ）', ready: '開始', busy: '準備中…', run: '停止', ng: '使えません'},
+    noBrowser: 'このブラウザでは動きません。PC 版の最新の Google Chrome で開いてください。',
+    noTr: (a, b) => `このブラウザでは${a}→${b}の翻訳が使えません。Chrome を最新にしてください。会社の設定で止められている場合もあります。`,
+    noSr: a => `この PC では、PC 内で行う${a}の音声認識が使えません。Chrome を最新にするか、別の言語を選んでください。`,
+    needBoth: (a, b) => `${a}→${b}の翻訳データと音声認識データを、この PC にダウンロードします（ボタンを 2 回押します）。`,
+    needTr: (a, b) => `${a}→${b}の翻訳データを、この PC にダウンロードします。`,
+    needSr: a => `${a}の音声認識データを、この PC にダウンロードします。`,
+    ready: '準備できています。', trPrep: '翻訳データを準備中…', trDl: n => `翻訳データをダウンロード中… ${n}%`,
+    srDl: '音声認識データをダウンロード中…（数分かかることがあります）', srFail: '音声認識データをダウンロードできませんでした',
+    next: '翻訳データは準備できました。続けて音声認識データをダウンロードするので、もう一度押してください。',
+    wait: '音声認識データの準備がまだ終わっていません。少し待ってから、もう一度押してください。',
+    prepFail: e => `準備に失敗しました：${e}\nネットワークとディスクの空き容量を確かめて、もう一度押してください。`,
+    pick: '共有する画面を選んでください。「音声も共有」をオンにします。', denied: '画面の共有がキャンセルされたか、許可されていません。',
+    capFail: e => `音声を取り込めませんでした：${e}`,
+    noAudio: '音声が共有されていません。もう一度「開始」を押し、「画面全体」を選んで「システム音声も共有」をオンにしてください。',
+    trFail: e => `翻訳を始められませんでした：${e}`, rowFail: '（翻訳できませんでした）',
+    running: (a, b) => `${a}→${b}に翻訳中（音声認識も翻訳もこの PC の中で実行）`,
+    srStop: e => `音声認識が止まりました（${e}）。`, srStartFail: e => `音声認識を始められませんでした：${e}`, stopped: '停止しました。',
+    silent: '20 秒間、音が届いていません。誰も話していないだけなら問題ありません。\n話し声が聞こえているのにこの表示が出るときは、Windows の「サウンド」の出力先を、会議で使っているイヤホンに合わせてください。',
+    switchFail: e => `言語を切り替えられませんでした：${e}`, confirmClear: '表示中の翻訳をすべて消します。よろしいですか？', checkFail: e => `確認中にエラーが起きました：${e}`
+  }
+};
+let ui = 'en'; // 画面の言語
+// 引数の {lang: 'fr'} は、今の画面の言語での言語名に置き換える
+const L = k => ({lang: k});
+function t(k, ...a) { const v = TX[ui][k]; return typeof v === 'function' ? v(...a.map(x => x?.lang ? TX[ui].lang[x.lang] : x)) : v; }
+
 /* ---------- 表示 ---------- */
 const views = [{root: $('log'), els: [], live: null}];
 const store = {get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }};
 let fs = Number(store.get('fs', 20)) || 20;
 
-function setMsg(t) { $('msg').textContent = t || ''; $('msg').hidden = !t; }
-function setMode(m, status) {
+// 文言はキーで持ち、画面の言語を切り替えたら出し直す。例: setMsg('noSr', L(src))、setMsg() で消す
+let msg = [], st = [];
+function setMsg(...m) { msg = m; $('msg').textContent = m.length ? t(...m) : ''; $('msg').hidden = !m.length; }
+function setSt(...m) { st = m; $('st').textContent = m.length ? t(...m) : ''; }
+function setMode(m, ...status) {
   mode = m;
-  $('go').textContent = {check: '確認中…', prepare: '準備する（初回のみ）', ready: '開始', busy: '準備中…', run: '停止', ng: '使えません'}[m];
+  $('go').textContent = TX[ui].go[m];
   $('go').disabled = m === 'check' || m === 'busy' || m === 'ng';
   $('lv').hidden = m !== 'run';
   $('src').disabled = $('dst').disabled = m === 'check' || m === 'busy';
-  if (status !== undefined) $('st').textContent = status;
+  setSt(...status);
+}
+function setUi(k) {
+  ui = k;
+  document.documentElement.lang = k; document.title = t('title');
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
+  for (const e of document.querySelectorAll('[data-a]')) e.setAttribute('aria-label', t(e.dataset.a));
+  for (const o of document.querySelectorAll('.langs option')) o.textContent = TX[ui].lang[o.value];
+  $('ui').textContent = t('other'); $('ui').lang = k === 'en' ? 'ja' : 'en';
+  $('pip').textContent = t(pipWin ? 'pipClose' : 'pipOpen');
+  if (pipWin) { pipWin.document.title = t('pipTitle'); pipWin.document.documentElement.lang = k; }
+  $('go').textContent = TX[ui].go[mode];
+  setMsg(...msg); setSt(...st); render();
 }
 function applyFs() {
   for (const d of [document, pipWin?.document]) d?.documentElement.style.setProperty('--fs', fs + 'px');
@@ -105,12 +183,13 @@ function setLang(o, [a, b]) { o.en.lang = a; o.ja.lang = b; } // 漢字の字形
 function render() {
   for (const v of views) {
     const r = v.root, stick = r.scrollHeight - r.scrollTop - r.clientHeight < 60;
-    if (v.els.length > rows.length || !v.live) { r.replaceChildren(); v.els = []; v.live = makeRow(r, 'row live'); v.empty = r.ownerDocument.createElement('div'); v.empty.className = 'empty'; v.empty.textContent = 'ここに翻訳が出ます。'; r.prepend(v.empty); }
+    if (v.els.length > rows.length || !v.live) { r.replaceChildren(); v.els = []; v.live = makeRow(r, 'row live'); v.empty = r.ownerDocument.createElement('div'); v.empty.className = 'empty'; r.prepend(v.empty); }
     while (v.els.length < rows.length) { const o = makeRow(r, 'row'); o.time.textContent = rows[v.els.length].t; setLang(o, rows[v.els.length].langs); v.els.push(o); r.append(v.live.el); }
     rows.forEach((x, i) => { if (v.els[i].ja.textContent !== x.ja) v.els[i].ja.textContent = x.ja; if (v.els[i].en.textContent !== x.en) v.els[i].en.textContent = x.en; });
     setLang(v.live, live.langs);
     v.live.ja.textContent = live.ja; v.live.en.textContent = live.en;
     v.live.el.hidden = !live.en;
+    v.empty.textContent = t('empty');
     v.empty.hidden = !!(rows.length || live.en);
     if (stick) r.scrollTop = r.scrollHeight; // 上に戻って読んでいる間は動かさない
   }
@@ -128,7 +207,7 @@ async function pump() {
     for (;;) {
       if (queue.length) {
         const x = queue.shift();
-        try { x.ja = await x.tr.translate(x.en); } catch (e) { x.ja = '（翻訳できませんでした）'; console.error(e); }
+        try { x.ja = await x.tr.translate(x.en); } catch (e) { x.ja = t('rowFail'); console.error(e); }
       } else if (live.en && live.en !== liveDone) {
         const cur = live, en = live.en;
         liveDone = en;
@@ -152,57 +231,56 @@ async function checkLocal(k) {
   let best = {state: 'unavailable', opt: null};
   const rank = ['unavailable', 'downloadable', 'downloading', 'available'];
   // 会議向けのモデルを優先し、なければ標準のモデルを使う
-  for (const opt of LANGS[k].slice(1).flatMap(c => [{langs: [c], processLocally: true, quality: 'conversation'}, {langs: [c], processLocally: true}])) {
+  for (const opt of LANGS[k].flatMap(c => [{langs: [c], processLocally: true, quality: 'conversation'}, {langs: [c], processLocally: true}])) {
     try { const state = await SR.available(opt); if (rank.indexOf(state) > rank.indexOf(best.state)) best = {state, opt}; } catch (e) { console.warn(e); }
   }
   return best;
 }
 async function check() {
-  setMode('check', '');
+  setMode('check');
   if (!SR || !window.Translator || !navigator.mediaDevices?.getDisplayMedia) {
-    setMode('ng'); setMsg('このブラウザでは動きません。PC 版の最新の Google Chrome で開いてください。'); return;
+    setMode('ng'); setMsg('noBrowser'); return;
   }
   const x = await look();
   local = x.local; need = x;
-  if (x.ng) { setMode('ng'); setMsg(x.ng); return; }
-  setMsg('');
-  if (x.need) setMode('prepare', x.needTr && x.needSr ? `${langName(src)}→${langName(dst)}の翻訳データと音声認識データを、この PC にダウンロードします（ボタンを 2 回押します）。`
-    : x.needTr ? `${langName(src)}→${langName(dst)}の翻訳データを、この PC にダウンロードします。` : `${langName(src)}の音声認識データを、この PC にダウンロードします。`);
-  else setMode('ready', '準備できています。');
+  if (x.ng) { setMode('ng'); setMsg(...x.ng); return; }
+  setMsg();
+  if (x.need) setMode('prepare', x.needTr && x.needSr ? 'needBoth' : x.needTr ? 'needTr' : 'needSr', L(src), L(dst));
+  else setMode('ready', 'ready');
 }
 // 選んでいる言語が使えるかを調べる。ng: 使えない理由、need: ダウンロードが要る
 async function look() {
-  const [t, s] = await Promise.all([Translator.availability(pair()), checkLocal(src)]);
-  const x = {local: {opt: s.opt}, ng: '', needTr: t !== 'available' && !made[src + dst], needSr: s.state !== 'available'};
+  const [tr, s] = await Promise.all([Translator.availability(pair()), checkLocal(src)]);
+  const x = {local: {opt: s.opt}, ng: null, needTr: tr !== 'available' && !made[src + dst], needSr: s.state !== 'available'};
   x.need = x.needTr || x.needSr;
-  if (t === 'unavailable') x.ng = `このブラウザでは${langName(src)}→${langName(dst)}の翻訳が使えません。Chrome を最新にしてください。会社の設定で止められている場合もあります。`;
-  else if (s.state === 'unavailable') x.ng = `この PC では、PC 内で行う${langName(src)}の音声認識が使えません。Chrome を最新にするか、別の言語を選んでください。`;
+  if (tr === 'unavailable') x.ng = ['noTr', L(src), L(dst)];
+  else if (s.state === 'unavailable') x.ng = ['noSr', L(src)];
   return x;
 }
 const made = {}; // 作った翻訳機。言語を戻したときに使い回す
 async function getTranslator() {
   const key = src + dst;
-  translator = made[key] ??= await Translator.create({...pair(), monitor(m) { m.addEventListener('downloadprogress', e => { if (mode === 'busy') $('st').textContent = `翻訳データをダウンロード中… ${Math.round(e.loaded * 100)}%`; }); }});
+  translator = made[key] ??= await Translator.create({...pair(), monitor(m) { m.addEventListener('downloadprogress', e => { if (mode === 'busy') setSt('trDl', Math.round(e.loaded * 100)); }); }});
 }
 // Chrome は 1 回のクリックで 1 つのダウンロードしか許可しないので、1 回に 1 つずつ進める。
 // クリックの直後（await の前）に呼ばないと許可されないため、何が要るかは check() で調べておく。
 async function prepare() {
   const tr = need.needTr;
-  setMode('busy', tr ? '翻訳データを準備中…' : '音声認識データをダウンロード中…（数分かかることがあります）'); setMsg('');
+  setMode('busy', tr ? 'trPrep' : 'srDl'); setMsg();
   try {
     if (tr) await getTranslator();
-    else if (!await SR.install(local.opt)) throw new Error('音声認識データをダウンロードできませんでした');
+    else if (!await SR.install(local.opt)) throw new Error(t('srFail'));
     await check();
-    if (mode === 'prepare') $('st').textContent = tr ? '翻訳データは準備できました。続けて音声認識データをダウンロードするので、もう一度押してください。' : '音声認識データの準備がまだ終わっていません。少し待ってから、もう一度押してください。';
+    if (mode === 'prepare') setSt(tr ? 'next' : 'wait');
   } catch (e) {
     console.error(e);
-    setMode('prepare', ''); setMsg('準備に失敗しました：' + e.message + '\nネットワークとディスクの空き容量を確かめて、もう一度押してください。');
+    setMode('prepare'); setMsg('prepFail', e.message);
   }
 }
 
 /* ---------- 開始・停止 ---------- */
 async function start() {
-  setMsg(''); setMode('busy', '共有する画面を選んでください。「音声も共有」をオンにします。');
+  setMsg(); setMode('busy', 'pick');
   let stream;
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
@@ -211,14 +289,14 @@ async function start() {
       systemAudio: 'include', monitorTypeSurfaces: 'include'
     });
   } catch (e) {
-    setMode('ready', '');
-    setMsg(e.name === 'NotAllowedError' ? '画面の共有がキャンセルされたか、許可されていません。' : '音声を取り込めませんでした：' + e.message);
+    setMode('ready');
+    if (e.name === 'NotAllowedError') setMsg('denied'); else setMsg('capFail', e.message);
     return;
   }
   const track = stream.getAudioTracks()[0];
   const drop = () => stream.getTracks().forEach(t => t.stop());
-  if (!track) { drop(); setMode('ready', ''); setMsg('音声が共有されていません。もう一度「開始」を押し、「画面全体」を選んで「システム音声も共有」をオンにしてください。'); return; }
-  try { await getTranslator(); } catch (e) { drop(); setMode('ready', ''); setMsg('翻訳を始められませんでした：' + e.message); return; }
+  if (!track) { drop(); setMode('ready'); setMsg('noAudio'); return; }
+  try { await getTranslator(); } catch (e) { drop(); setMode('ready'); setMsg('trFail', e.message); return; }
 
   const s = session = {track, drop, stopped: false, rec: null, phrases: true, fails: 0, close() {}};
   for (const t of stream.getTracks()) t.addEventListener('ended', () => stop(s));
@@ -227,7 +305,7 @@ async function start() {
   watchLevel(s, stream);
   listen(s);
 }
-function showRun() { setMode('run', `${langName(src)}→${langName(dst)}に翻訳中（音声認識も翻訳もこの PC の中で実行）`); }
+function showRun() { setMode('run', 'running', L(src), L(dst)); }
 function listen(s) {
   if (s.stopped) return;
   const r = s.rec = new SR();
@@ -257,10 +335,10 @@ function listen(s) {
     if (live.en && (session === s || !session)) { commit(live.en); resetLive(); render(); pump(); }
     else if (session === s) resetLive();
     if (s.stopped) return;
-    if (fatal) { stop(s); setMsg('音声認識が止まりました（' + fatal + '）。'); return; }
+    if (fatal) { stop(s); setMsg('srStop', fatal); return; }
     setTimeout(() => listen(s), wait);
   };
-  try { r.start(s.track); } catch (e) { stop(s); setMsg('音声認識を始められませんでした：' + e.message); }
+  try { r.start(s.track); } catch (e) { stop(s); setMsg('srStartFail', e.message); }
 }
 function stop(s) {
   if (!s || s.stopped) return;
@@ -268,7 +346,7 @@ function stop(s) {
   try { s.rec?.stop(); } catch {}
   s.close(); s.drop();
   if (session === s) session = null;
-  setMode('ready', '停止しました。');
+  setMode('ready', 'stopped');
 }
 function watchLevel(s, stream) {
   const ac = new AudioContext(), an = ac.createAnalyser(), buf = new Float32Array(an.fftSize);
@@ -279,13 +357,13 @@ function watchLevel(s, stream) {
     an.getFloatTimeDomainData(buf);
     const rms = Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length);
     $('lv').value = Math.min(1, Math.sqrt(rms) * 1.6);
-    if (rms > 1e-4) { heard = Date.now(); if (warned) { warned = false; setMsg(''); } }
+    if (rms > 1e-4) { heard = Date.now(); if (warned) { warned = false; setMsg(); } }
     else if (!warned && Date.now() - heard > 20000) {
       warned = true;
-      setMsg('20 秒間、音が届いていません。誰も話していないだけなら問題ありません。\n話し声が聞こえているのにこの表示が出るときは、Windows の「サウンド」の出力先を、会議で使っているイヤホンに合わせてください。');
+      setMsg('silent');
     }
   }, 200);
-  s.close = () => { clearInterval(id); ac.close(); if (warned) setMsg(''); };
+  s.close = () => { clearInterval(id); ac.close(); if (warned) setMsg(); };
 }
 
 /* ---------- 言語の切り替え ---------- */
@@ -301,7 +379,7 @@ async function changeLang(e) {
   $('src').disabled = $('dst').disabled = true;
   let x;
   try { x = await look(); if (!x.ng && !x.need) await getTranslator(); }
-  catch (err) { stop(s); setMsg('言語を切り替えられませんでした：' + err.message); return; }
+  catch (err) { stop(s); setMsg('switchFail', err.message); return; }
   if (s.stopped) return check();
   if (x.ng || x.need) { stop(s); return check(); }
   local = x.local; s.phrases = true;
@@ -311,7 +389,7 @@ async function changeLang(e) {
 
 /* ---------- ボタン ---------- */
 $('go').onclick = () => mode === 'run' ? stop(session) : mode === 'prepare' ? prepare() : start();
-for (const id of ['src', 'dst']) for (const k in LANGS) $(id).add(new Option(langName(k), k));
+for (const id of ['src', 'dst']) for (const k in LANGS) $(id).add(new Option('', k));
 if (LANGS[store.get('src')] && LANGS[store.get('dst')] && store.get('src') !== store.get('dst')) { src = store.get('src'); dst = store.get('dst'); }
 $('src').value = src; $('dst').value = dst;
 $('src').onchange = $('dst').onchange = changeLang;
@@ -319,7 +397,7 @@ try { localStorage.removeItem('terms'); } catch {} // 前の版が PC に残し�
 $('plus').onclick = () => { fs = Math.min(48, fs + 2); applyFs(); render(); };
 $('minus').onclick = () => { fs = Math.max(12, fs - 2); applyFs(); render(); };
 $('clear').onclick = () => {
-  if (!confirm('表示中の翻訳をすべて消します。よろしいですか？')) return;
+  if (!confirm(t('confirmClear'))) return;
   rows.length = queue.length = 0;
   if (live.en && session) { // 話の途中なら、音声認識が持っている言いかけも捨てて、つなぎ直す
     session.rec.onresult = null;
@@ -336,20 +414,21 @@ $('save').onclick = () => {
 $('pip').hidden = !window.documentPictureInPicture;
 $('pip').onclick = async () => {
   if (pipWin) { pipWin.close(); return; }
-  try { pipWin = await documentPictureInPicture.requestWindow({width: 640, height: 220}); } catch (e) { setMsg('小窓を開けませんでした：' + e.message); return; }
+  try { pipWin = await documentPictureInPicture.requestWindow({width: 640, height: 220}); } catch (e) { setMsg('pipFail', e.message); return; }
   const d = pipWin.document;
-  d.title = '字幕'; d.documentElement.lang = 'ja'; d.head.append(d.importNode($('css'), true));
+  d.title = t('pipTitle'); d.documentElement.lang = ui; d.head.append(d.importNode($('css'), true));
   d.body.className = 'pip';
   const root = d.createElement('div'); root.className = 'log'; d.body.append(root);
   const v = {root, els: [], live: null};
   views.push(v); applyFs(); render(); root.scrollTop = root.scrollHeight;
-  $('pip').textContent = '小窓を閉じる';
-  pipWin.addEventListener('pagehide', () => { views.splice(views.indexOf(v), 1); pipWin = null; $('pip').textContent = '字幕を小窓で出す'; });
+  $('pip').textContent = t('pipClose');
+  pipWin.addEventListener('pagehide', () => { views.splice(views.indexOf(v), 1); pipWin = null; $('pip').textContent = t('pipOpen'); });
 };
 addEventListener('beforeunload', e => { if (session || rows.length) e.preventDefault(); });
 
-applyFs(); render();
-check().catch(e => { setMode('ng'); setMsg('確認中にエラーが起きました：' + e.message); });
+$('ui').onclick = () => { setUi(ui === 'en' ? 'ja' : 'en'); store.set('ui', ui); };
+applyFs(); setUi(store.get('ui') === 'ja' ? 'ja' : 'en');
+check().catch(e => { setMode('ng'); setMsg('checkFail', e.message); });
 </script>
 </body>
 </html>

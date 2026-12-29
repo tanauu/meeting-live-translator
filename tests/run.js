@@ -3,6 +3,7 @@
 const {chromium} = require('playwright'), path = require('path'), assert = require('assert'), fs = require('fs');
 const url = 'file://' + path.resolve(__dirname, '../index.html');
 const mock = o => {
+  try { if (!o.en) localStorage.ui ??= 'ja'; } catch {} // 多くのテストは日本語表示で確かめる。en: true は初期状態（英語）
   // 本物と同じく、ダウンロードの開始にはクリックが要り、1 回のクリックで 1 つしか始められない
   let click = false; addEventListener('click', () => { click = true; }, true);
   const gesture = () => { if (!click) throw new DOMException('Requires handling a user gesture', 'NotAllowedError'); click = false; };
@@ -105,6 +106,20 @@ const cases = {
     await p.reload(); assert.equal(await p.inputValue('#terms'), '');
     assert.equal(await p.evaluate(() => new Promise(r => { addEventListener('securitypolicyviolation', e => r(e.effectiveDirective)); fetch('https://example.com/').catch(() => {}); setTimeout(() => r('なし'), 2000); })), 'connect-src');
   },
+  '初めは英語表示で、日本語に切り替えられる': [{en: true, noLang: 'vi-VN'}, async p => {
+    const ja = () => p.evaluate(() => (document.querySelector('.app').innerText.replace('日本語', '') + [...document.querySelectorAll('[aria-label]')].map(e => e.ariaLabel)).match(/[ぁ-んァ-ヶ一-龥]+/g));
+    assert.equal(await p.title(), 'Live Meeting Translator'); await p.click('summary'); assert.equal(await ja(), null);
+    await p.selectOption('#src', 'vi'); await p.waitForSelector('#msg:visible'); assert.match(await p.textContent('#msg'), /speech recognition for Vietnamese is not available/);
+    await p.click('#ui'); assert.match(await p.textContent('#msg'), /ベトナム語の音声認識が使えません/); assert.equal(await p.textContent('#go'), '使えません');
+    await p.click('#ui'); await p.selectOption('#src', 'en'); await p.click('#go:enabled'); await p.waitForFunction(() => T.recs[0]?.track);
+    assert.match(await p.textContent('#st'), /^Translating English → Japanese/); assert.equal(await p.textContent('#go'), 'Stop');
+    await p.click('#ui'); assert.match(await p.textContent('#st'), /英語→日本語に翻訳中/); assert.equal(await p.evaluate(() => T.recs.length), 1);
+    await p.click('#go'); await p.reload(); await p.waitForSelector('#go:enabled'); assert.equal(await p.textContent('#go'), '開始');
+  }],
+  '英語と日本語で文言がそろっている': [{en: true}, async p => {
+    const [a, b] = await p.evaluate(() => ['en', 'ja'].map(k => Object.entries(TX[k]).flatMap(([n, v]) => [n + ':' + typeof v, ...(typeof v === 'object' ? Object.keys(v).map(x => n + '.' + x) : [])]).sort()));
+    assert.deepEqual(a, b);
+  }],
   '初回の準備': [{sr: 'downloadable', tr: 'downloadable'}, async p => {
     assert.match(await p.textContent('#go'), /準備する/); await p.click('#go');
     await p.waitForFunction(() => /もう一度押して/.test(document.getElementById('st').textContent)); await p.click('#go');
@@ -143,7 +158,7 @@ const cases = {
   for (const [name, c] of Object.entries(cases).filter((_, i) => i % n === k - 1)) {
     const [opt, fn] = Array.isArray(c) ? c : [{}, c], ctx = await b.newContext(), p = await ctx.newPage(), errs = [];
     p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message));
-    try { await p.addInitScript(mock, opt); await p.goto(url); await p.waitForFunction(() => document.getElementById('go').textContent !== '確認中…'); await fn(p, ctx); assert.deepEqual(errs, []); console.log('OK  ' + name); }
+    try { await p.addInitScript(mock, opt); await p.goto(url); await p.waitForFunction(() => !/確認中|Checking/.test(document.getElementById('go').textContent)); await fn(p, ctx); assert.deepEqual(errs, []); console.log('OK  ' + name); }
     catch (e) { ng++; console.log('NG  ' + name + '\n    ' + e.message); }
     await ctx.close();
   }

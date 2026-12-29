@@ -1,60 +1,62 @@
-# 会議リアルタイム翻訳
+# Live Meeting Translator
 
-Teams などの会議の音声を、リアルタイムで別の言語の字幕にする 1 ファイルのツールです。
-会議の言語と翻訳先は、英語・フランス語・ベトナム語・中国語（普通話・簡体字）・日本語から選べます（初めは英語 → 日本語）。
-イヤホンをつけたまま使えます（マイクではなく、PC が鳴らしている音を直接取り込みます）。
+[日本語](README.ja.md)
 
-- インストールも API キーも要りません。`index.html` を Chrome で開くだけです。
-- 音声認識も翻訳も、Chrome の機能で**この PC の中で**行います。会議の音声や文字を外部に送りません。
-- 字幕を小窓にして、Teams の上に重ねて置けます。
-- 自分の声は対象外です（相手の声だけ訳します）。
+A single-file tool that turns the speech in Teams and other online meetings into live captions in another language.
+Meeting and target languages: English, French, Vietnamese, Chinese (Mandarin, Simplified) and Japanese (default: English → Japanese).
+It works with earphones on: it captures the sound your PC plays, not the microphone.
 
-## 必要なもの
+- No installation and no API key. Just open `index.html` in Chrome.
+- Speech recognition and translation both run **on your PC**, using features built into Chrome. Meeting audio and text are not sent out.
+- Captions can pop out into a small window that stays on top of Teams.
+- Your own voice is not translated, only what the other people say.
+- The screen is in English or Japanese. Switch with the button at the top right.
 
-- Windows の PC と、最新の Google Chrome（139 以降）
-- 初回だけ、音声認識と翻訳のデータをダウンロードするためのネットワークと、ディスクの空き
+## Requirements
 
-Mac では PC 全体の音を取り込めないことがあります。Teams を Chrome のタブで開き、そのタブを共有してください。
+- A Windows PC with the latest Google Chrome (139 or later)
+- First time only: a network connection and free disk space to download the speech and translation data
 
-## 使い方
+On a Mac, Chrome may not be able to capture the sound of the whole computer. Open Teams in a Chrome tab and share that tab instead.
 
-1. [index.html](index.html) をダウンロードし（GitHub の「Download raw file」）、Chrome で開く。
-2. 会議の言語と翻訳先を選ぶ。その言語が初めてのときだけ「準備する」を押し、「開始」に変わるまで待つ（翻訳と音声認識のデータを順に取るので、2 回押すことがある）。会議の前に済ませておく。
-3. 「開始」を押し、**「画面全体」**を選んで**「システム音声も共有」をオン**にして共有する。
-4. 「字幕を小窓で出す」を押し、小窓を Teams の近くに置く。
-5. 終わったら「停止」。残したいときは「保存」（原文と訳文のテキスト）。閉じると消えます。
+## How to use
 
-言語は会議の途中でも切り替えられます（準備が済んでいる言語なら、共有のやり直しは要りません）。
-複数の言語が混ざる会議でも、自動では切り替わりません。
+1. Download [index.html](index.html) ("Download raw file" on GitHub) and open it in Chrome.
+2. Choose the meeting language and the target language. The first time you use a language, press "Set up" and wait until the button says "Start". You may have to press it twice, once for translation and once for speech recognition. Do this before the meeting.
+3. Press "Start", choose **"Entire screen"**, turn on **"Also share system audio"**, and share.
+4. Press "Pop out captions" and place the small window near Teams.
+5. Press "Stop" when you finish. Press "Save" to keep the original and translated text. Everything is gone when you close the page.
 
-PC 内で音声認識できる言語は、Chrome の版や PC によって違います。使えない言語を選ぶと、画面にそう出ます。
+You can switch languages during a meeting. If the new language is already set up, you do not need to share again.
+Languages are not detected automatically, so switch by hand in mixed-language meetings.
 
-「画面を共有しています」と出ますが、共有先はこのページだけで、会議の相手には見えません。映像は使いません。
+The languages available for on-device speech recognition depend on your Chrome version and PC. The page tells you if a language is not available.
 
-## うまくいかないとき
+Chrome says that you are sharing your screen, but only this page receives it. The other people in the meeting do not see it, and the video is not used.
 
-| 症状 | 対処 |
+## Troubleshooting
+
+| Problem | What to do |
 |---|---|
-| 「音が届いていません」と出る | Windows の「サウンド」の既定の出力先と、Teams のスピーカーの両方を、使っているイヤホンに合わせる |
-| 「音声が共有されていません」と出る | 共有の画面で「画面全体」を選び、「システム音声も共有」をオンにする |
-| 「使えません」と出る | 別の言語で使えるか試す。Chrome を最新にする。会社の設定で機能が止められている場合もある |
-| 人名や専門用語を聞き間違える | 「設定」に、よく出る用語を会議の言語で入れておく |
-| 会議以外の音も訳される | PC が鳴らす音はすべて対象になる。動画や音楽を止める |
+| "No sound for 20 seconds" | Set both the default output device in Windows "Sound" settings and the speaker in Teams to the earphones you are using |
+| "No audio was shared" | Choose "Entire screen" and turn on "Also share system audio" |
+| "Not available" | Try another language and update Chrome. Your company's settings may also block the feature |
+| Names and technical terms are misheard | Add them under "Settings", in the meeting language |
+| Other sounds are translated too | All sound from the PC is captured. Stop videos and music |
 
-音声認識は PC の中だけで行います。PC の中で認識できない言語は使えません（クラウドの音声認識を使う機能はありません）。
+## How meeting content is handled
 
-## 会議の内容の扱い
+- What people say is kept in memory only while the page is open. It is not written to `index.html` or to Chrome's saved data.
+- The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the text size are kept.
+- The page is not allowed to connect to anything outside (Content-Security-Policy). This does not cover Chrome's own traffic, such as downloading the language data.
+- Speech recognition always runs on the PC. There is no option to use cloud speech recognition.
+- The file made by "Save" contains the full text and is not encrypted. Be careful where you keep it.
+- Do not save the page with Ctrl+S. The captions on screen would be included in the HTML.
+- If you share your own screen in the meeting, other people may see the captions.
 
-- 発言は画面を開いている間だけメモリにあり、`index.html` や Chrome の保存データには書き込みません。閉じると消えます。
-- 「設定」の用語も PC に保存しません。残すのは、選んだ言語と文字の大きさだけです。
-- このページから外部への通信は、ページの設定（Content-Security-Policy）で禁止しています。Chrome 本体の通信（モデルのダウンロードなど）は対象外です。
-- 「保存」で作るテキストには発言の全文が入り、暗号化されません。置き場所に注意してください。
-- Ctrl+S でページを保存すると、表示中の発言が HTML に入ります。使わないでください。
-- 自分の画面を会議で共有すると、字幕や小窓が相手に見えることがあります。
+Follow the rules of your company and of the other participants on transcribing and saving meetings.
 
-会議の文字起こしや保存については、会社や相手のルールに従ってください。
-
-## テスト
+## Tests
 
 ```bash
 npm install
@@ -64,4 +66,4 @@ npm install
 npm test
 ```
 
-音声認識と翻訳は偽物に差し替えて、表示・つなぎ直し・保存などの動きを確かめます。認識と翻訳の品質は対象外です。
+The tests replace speech recognition and translation with fakes, and check the display, reconnecting, saving and so on. They do not check recognition or translation quality.
