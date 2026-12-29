@@ -42,6 +42,25 @@ The languages available for on-device speech recognition depend on your Chrome v
 
 Chrome says that you are sharing your screen, but only this page receives it. The other people in the meeting do not see it, and the video is not used.
 
+### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| `P` | Pause / resume |
+| `Shift` + `S` | Start / stop |
+| `W` | Open / close the small window |
+| `T` | Translation only |
+| `C` | Compact mode |
+| `+` `-` | Text size |
+| `Ctrl` + `S` | Save (asks first) |
+| `?` | Show the list |
+
+They work while this page or the small window is selected. They do not work while you are using Teams, so click the small window first. `Ctrl` + `S`, `?` and "Start" are not available in the small window. "Clear" has no key, to avoid accidents. You can turn off the single-letter keys and `Shift` + `S` under "Settings".
+
+### Appearance
+
+Under "Settings", choose "Same as the PC" (default), "Light" or "Dark". The small window uses the same colors, and the choice is kept for next time.
+
 ## How it works
 
 The tool connects three features built into Chrome. The tool itself provides the glue between them and the caption screen.
@@ -94,14 +113,14 @@ Chrome's own traffic, such as downloading models, is not covered by this display
 ## How meeting content is handled
 
 - What people say is kept in memory only while the page is open. It is not written to `Live_Meeting_Translator.html` or to Chrome's saved data.
-- The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the display settings (text size, translation only, compact mode) are kept.
+- The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the display settings (text size, translation only, compact mode, appearance, shortcuts on or off) are kept.
 - The page is not allowed to connect to anything outside (Content-Security-Policy). This does not cover Chrome's own traffic, such as downloading the language data.
 - Speech recognition always runs on the PC. There is no option to use cloud speech recognition.
 - Spell check and writing suggestions are turned off in the terms box. With Chrome's enhanced spell check, typed text would be sent to Google.
 - Chrome's "Translate this page" is turned off as well, so that captions are not sent to Google.
 - Chrome extensions may be able to read the page, and this tool cannot stop them. Keep "Allow access to file URLs" off for your extensions.
 - The file made by "Save" contains the full text and is not encrypted. Be careful where you keep it.
-- Do not save the page with Ctrl+S. The captions on screen would be included in the HTML.
+- Do not use "Save page as" in Chrome's menu. The captions on screen would be included in the HTML. (Ctrl+S opens this tool's own save confirmation instead.)
 - If you share your own screen in the meeting, other people may see the captions.
 
 Follow the rules of your company and of the other participants on transcribing and saving meetings.

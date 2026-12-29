@@ -241,6 +241,41 @@ const cases = {
     await p.evaluate(() => T.recs.at(-1).onend()); assert.match(await s(), /^接続中/); await is('動作中,動作中,禁止'); await p.click('#go'); await is('待機中,待機中,禁止');
     const box = await p.locator('.foot').boundingBox(), h = await p.evaluate(() => innerHeight); assert.ok(box.y + box.height <= h); // いつも画面の中にある
   }],
+  'キーボードショートカット': [{profile: true}, async p => {
+    const mode = m => p.waitForFunction(m => document.body.dataset.mode === m, m), key = k => p.keyboard.press(k), get = f => p.evaluate(f);
+    const pip = () => p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.ctl'));
+    const inPip = (key, o = {}) => p.evaluate(([key, o]) => { const w = documentPictureInPicture.window, e = new w.KeyboardEvent('keydown', {key, bubbles: true, cancelable: true, view: w, ...o}); w.document.body.dispatchEvent(e); return e.defaultPrevented; }, [key, o]);
+    await key('p'); await key('s'); assert.equal(await get(() => document.body.dataset.mode), 'ready'); // 始まる前の P と、Shift のない S は効かない
+    await key('Shift+S'); await mode('run'); await p.waitForFunction(() => T.recs[0]?.track); await key('p'); await mode('pause'); await key('p'); await mode('run');
+    await key('w'); await pip(); await key('t'); assert.ok(await get(() => only)); await key('c'); assert.ok(await get(() => slim)); await key('c'); await key('t');
+    const f = await get(() => fs); await key('+'); await key('='); assert.equal(await get(() => fs), f + 4); await key('-'); await key('-'); assert.equal(await get(() => fs), f);
+    // 小窓
+    await inPip('p'); await mode('pause'); await inPip('p', {repeat: true}); await mode('pause'); await inPip('P'); await mode('run'); await inPip('t'); assert.ok(await get(() => only)); await inPip('t');
+    await inPip('?'); assert.ok(await p.isHidden('#help')); await inPip('S', {shiftKey: true}); await mode('ready'); await inPip('S', {shiftKey: true}); await p.waitForTimeout(100); await mode('ready'); // 小窓からは停止だけ
+    assert.ok(await inPip('s', {ctrlKey: true})); assert.ok(await p.isHidden('#ask')); await inPip('w'); await p.waitForFunction(() => !documentPictureInPicture.window);
+    // 一覧と保存
+    await key('?'); assert.ok(await p.isVisible('#help')); assert.equal(await p.locator('#keyList tr').count(), 8); await key('t'); assert.ok(!await get(() => only)); await key('Escape'); assert.ok(await p.isHidden('#help'));
+    await get(() => { rows.push({t: '1', en: 'a', ja: 'b', langs: ['en', 'ja'], done: true}); render(); addEventListener('keydown', e => { window.stopped = e.defaultPrevented; }); });
+    await key('Control+s'); assert.ok(await p.isVisible('#ask')); assert.ok(await get(() => stopped)); await key('Escape');
+    // 入力中やリストの選択中は動かない。マウスで選んだ後は、リストから外れる
+    await p.click('summary'); await p.focus('#terms'); await p.keyboard.type('pTc+?'); assert.equal(await p.inputValue('#terms'), 'pTc+?'); assert.ok(!await get(() => only || slim)); assert.ok(await p.isHidden('#help'));
+    await p.focus('#theme'); await key('t'); assert.ok(!await get(() => only));
+    await get(() => { const e = document.getElementById('theme'); e.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); }); assert.notEqual(await get(() => document.activeElement.id), 'theme');
+    assert.match(await p.getAttribute('#only', 'title'), /T$/);
+    // オフにでき、開き直しても残る。オフでも Ctrl+S は Chrome に渡さない
+    p.on('dialog', d => d.accept()); await p.click('#keys'); await p.focus('#log'); await key('t'); assert.ok(!await get(() => only)); assert.equal(await p.getAttribute('#only', 'title'), '');
+    await key('Control+s'); assert.ok(await get(() => stopped)); await key('Escape');
+    await reopen(p, () => !keysOn && !document.getElementById('keys').checked);
+  }],
+  '画面の色の切り替え': [{profile: true}, async p => {
+    const bg = () => p.evaluate(() => [document, documentPictureInPicture.window?.document].filter(Boolean).map(d => getComputedStyle(d.body).backgroundColor).join('|')), L = 'rgb(233, 239, 240)', D = 'rgb(14, 22, 23)';
+    await p.emulateMedia({colorScheme: 'dark'}); assert.equal(await bg(), D); await p.emulateMedia({colorScheme: 'light'}); assert.equal(await bg(), L); // 初めは PC の設定に合わせる
+    await p.click('summary'); await p.selectOption('#theme', 'dark'); assert.equal(await bg(), D);
+    await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.log')); assert.equal(await bg(), D + '|rgb(23, 34, 36)'); // 後から開いた小窓も同じ
+    await p.selectOption('#theme', 'light'); assert.equal(await bg(), L + '|rgb(255, 255, 255)'); await p.selectOption('#theme', 'dark');
+    await reopen(p, () => theme === 'dark' && document.getElementById('theme').value === 'dark'); assert.equal(await bg(), D);
+    await p.click('summary'); await p.selectOption('#theme', 'auto'); assert.equal(await bg(), L);
+  }],
   async '外部通信を禁止できていなければ知らせる'(p, ctx) {
     const f = path.join(os.tmpdir(), `lmt-nocsp-${process.pid}.html`); fs.writeFileSync(f, fs.readFileSync(path.resolve(__dirname, '../Live_Meeting_Translator.html'), 'utf8').replace(/<meta http-equiv="Content-Security-Policy".*?>/, ''));
     try { const q = await ctx.newPage(); await q.addInitScript(mock, {}); await q.goto('file://' + f); await q.waitForFunction(() => /禁止できていません/.test(document.getElementById('sNet').textContent)); assert.equal(await q.getAttribute('#sNet', 'data-s'), 'bad'); } finally { fs.unlinkSync(f); }
@@ -250,7 +285,7 @@ const cases = {
     assert.equal(fs.readFileSync(path.resolve(__dirname, '../CHANGELOG.md'), 'utf8').match(/^## ([\d.]+)/m)[1], v);
   },
   async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
-    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input, [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input:not([type=checkbox]), [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);
     assert.deepEqual(await p.evaluate(() => [document.documentElement.translate, document.querySelector('meta[name=google]').content]), [false, 'notranslate']);
     await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.log'));
     assert.equal(await p.evaluate(() => documentPictureInPicture.window.document.documentElement.translate), false);
