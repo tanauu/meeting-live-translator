@@ -327,6 +327,17 @@ const cases = {
     assert.deepEqual(await say(['Done.', 0], ['Next', 0]), ['Done.', 'Next']);
     assert.deepEqual(await p.evaluate(() => [['Si nécessaire,', 'fr'], ['Nếu cần,', 'vi'], ['如果需要，', 'zh'], ['必要なら、', 'ja'], ['確認しました、', 'ja'], ['議題：', 'ja']].map(([x, l]) => goesOn(x, l) && !ends(x, l))), Array(6).fill(true)); // 全言語
   }],
+  '英語の略語を文末と間違えない': [{join: true}, async p => {
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    const say = async (a, b, ms = 2500) => { await p.evaluate(([a, b, ms]) => { rows.length = 0; delete conf.langs.mark; T.recs[0].emit([[a, true]]); rows[0].at -= ms; T.recs[0].emit([[b, true]]); }, [a, b, ms]); await p.waitForFunction(() => rows.every(x => x.done) && !working); return p.evaluate(() => rows.length); };
+    const one = [['Please ask Mr.', 'Smith'], ['I met Dr.', 'Lee'], ['This is Prof.', 'Kim'], ['some sensors, e.g.', 'radar'], ['the ECU, i.e.', 'the controller'], ['E.g.', 'radar'], ['Please check Fig.', '3'], ['See Fig.', 'B on page 2'], ['as shown in fig.', 'three'], ['Use pump No.', '2'], ['Use part No.', 'five'], ['(see Vol.', '2)'], ['It is version A vs.', 'version B']];
+    for (const [a, b] of one) assert.equal(await say(a, b), 1, a + ' / ' + b);
+    const two = [['No.', '3 people came'], ['No.', 'I do not think so'], ['Is it ready? No.', '2 tests failed'], ['They said no.', '3 days later it changed'], ['I ate a fig.', 'It was good'], ['It takes 10 sec.', '3 times a day'], ['It is done.', '3 items are left'], ['Ask the doctor.', 'Then go'], ['Please check Fig.', 'Thank you']]; // 本当の文末
+    for (const [a, b] of two) assert.equal(await say(a, b, 0), 2, a + ' / ' + b);
+    assert.equal(await say('Please ask Mr.', 'Smith', 3500), 2); // 長く空いたら分ける
+    await p.evaluate(() => { rows.length = 0; delete conf.langs.mark; T.recs[0].emit([['I met Dr. Lee today', true]]); }); assert.ok(!await p.evaluate(() => conf.langs.mark)); // 略語の . は、句読点を付ける認識だという手がかりにしない
+    assert.equal(await p.evaluate(() => goesOn('Mr.', 'fr')), false);
+  }],
   async '途中の字幕の前半が欠けない'(p) {
     const st = () => p.evaluate(() => [rows.map(x => x.en), live.en]), emit = (l, i) => p.evaluate(([l, i]) => T.recs.at(-1).emit(l, i), [l, i]);
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
