@@ -21,7 +21,7 @@ h1{font-size:17px;font-weight:650;margin:0 auto 0 0;display:flex;align-items:cen
 h1 svg{width:30px;height:30px;color:var(--main)}
 h2{font-size:14px;font-weight:600;margin:0 auto 0 0;color:var(--sub)}
 button,select{font:inherit;font-size:14px;color:var(--fg);cursor:pointer;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:6px 12px}
-button.quiet[aria-pressed=true]{background:var(--tint);color:var(--main);border-color:var(--main)}
+button.quiet[aria-pressed=true],#slim[aria-pressed=true]{background:var(--tint);color:var(--main);border-color:var(--main)}
 button:hover:enabled,select:hover:enabled{border-color:var(--main)}
 button.quiet{border-color:transparent;background:transparent;color:var(--sub)}
 button.quiet:hover:enabled{color:var(--fg);border-color:var(--line)}
@@ -83,6 +83,13 @@ body.pip .row:not(.live,:nth-last-child(2)) .ja{color:var(--sub);font-weight:400
 body.pip .live{padding:8px 12px}
 body.pip .time{display:none}
 body.only .en{display:none}
+/* 1 行モード（小窓だけ）：いまの発言、なければ直前の発言の訳だけを出す。長いときは末尾を、行の途中で切らずに見せる */
+body.slim{display:grid;align-content:center}
+body.slim .log{height:max(calc(var(--fs)*1.5),round(down,100vh - 12px,calc(var(--fs)*1.5)));padding:0 16px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+body.slim .log>*{flex:none}
+body.slim .en,body.slim .row:not(.live),body.slim .live.wait{display:none}
+body.slim .row:nth-last-child(2):not(:has(+.live:not([hidden],.wait))){display:block}
+body.slim .row{padding:0;margin:0;background:none}
 </style>
 </head>
 <body>
@@ -100,7 +107,7 @@ body.only .en{display:none}
       <label><span data-t="dstLabel">Translate to</span> <select id="dst"></select></label>
       <button id="go" disabled>Checking…</button>
     </div>
-    <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span><button id="pip">Pop out captions</button></div>
+    <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span><button id="slim" aria-pressed="false" data-t="slim">One-line mode</button><button id="pip">Pop out captions</button></div>
     <div id="msg" role="alert" hidden></div>
     <details class="settings">
       <summary data-t="settings">Settings</summary>
@@ -132,7 +139,7 @@ const TX = {
   en: {
     title: 'Live Meeting Translator', other: '日本語', lang: {en: 'English', fr: 'French', vi: 'Vietnamese', zh: 'Chinese', ja: 'Japanese'},
     save: 'Save', clear: 'Clear', srcLabel: 'Meeting language', dstLabel: 'Translate to', settings: 'Settings',
-    only: 'Translation only', smaller: 'Smaller text', larger: 'Larger text', level: 'Volume', swap: 'Swap languages', log: 'Captions', empty: 'Translations will appear here.',
+    only: 'Translation only', slim: 'One-line mode', smaller: 'Smaller text', larger: 'Larger text', level: 'Volume', swap: 'Swap languages', log: 'Captions', empty: 'Translations will appear here.',
     steps: ['Share the sound', 'Press Start, choose "Entire screen", and turn on "Also share system audio".', 'Pop out the captions', 'The small window stays on top of Teams during the meeting.', 'Follow along', 'Colored text is still being spoken. It is finalized when the speaker pauses.'],
     terms: 'Frequent terms and names (in the meeting language, separated by commas). They help speech recognition. Applied from the next start. Not saved on this PC, so they are gone when you close the page.',
     pipOpen: 'Pop out captions', pipClose: 'Close pop-out', pipTitle: 'Captions', pipFail: e => `Could not open the pop-out: ${e}`,
@@ -160,7 +167,7 @@ const TX = {
   ja: {
     title: '会議リアルタイム翻訳', other: 'English', lang: {en: '英語', fr: 'フランス語', vi: 'ベトナム語', zh: '中国語', ja: '日本語'},
     save: '保存', clear: '消去', srcLabel: '会議の言語', dstLabel: '翻訳先', settings: '設定',
-    only: '訳文だけ', smaller: '文字を小さく', larger: '文字を大きく', level: '音量', swap: '言語を入れ替える', log: '翻訳結果', empty: 'ここに翻訳が出ます。',
+    only: '訳文だけ', slim: '1 行モード', smaller: '文字を小さく', larger: '文字を大きく', level: '音量', swap: '言語を入れ替える', log: '翻訳結果', empty: 'ここに翻訳が出ます。',
     steps: ['音を共有する', '「開始」を押し、「画面全体」を選んで「システム音声も共有」をオンにします。', '字幕を小窓で出す', '小窓は Teams の上に出たままになります。', '読みながら聞く', '色付きの文字は話している途中です。話が区切れると確定します。'],
     terms: 'よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効。PC には保存しないので、閉じると消えます',
     pipOpen: '字幕を小窓で出す', pipClose: '小窓を閉じる', pipTitle: '字幕', pipFail: e => `小窓を開けませんでした：${e}`,
@@ -226,12 +233,17 @@ function applyFs() {
   for (const d of [document, pipWin?.document]) d?.documentElement.style.setProperty('--fs', fs + 'px');
 }
 // 訳文だけの表示：原文を隠す（保存するテキストには原文も入る）
-let only = store.get('only') === '1';
+let only = store.get('only') === '1', slim = store.get('slim') === '1';
+const pipHeight = () => slim ? Math.round(fs * 1.5 * 2 + 12) : 220; // 1 行モードでは、長い発言のために 2 行分をとる
+function fitPip() { // クリックの直後だけ変えられる。変えられなければ、手で合わせてもらう
+  try { pipWin?.resizeTo(pipWin.outerWidth, pipWin.outerHeight - pipWin.innerHeight + pipHeight()); } catch (e) { console.warn(e); }
+}
 function applyOnly() {
   for (const d of [document, pipWin?.document]) d?.body.classList.toggle('only', only);
-  $('only').setAttribute('aria-pressed', only);
+  pipWin?.document.body.classList.toggle('slim', slim);
+  $('only').setAttribute('aria-pressed', only); $('slim').setAttribute('aria-pressed', slim);
 }
-function changeFs(d) { fs = Math.min(48, Math.max(12, fs + d)); store.set('fs', fs); applyFs(); render(); }
+function changeFs(d) { fs = Math.min(48, Math.max(12, fs + d)); store.set('fs', fs); applyFs(); render(); if (slim) fitPip(); }
 function makeRow(root, cls) {
   const d = root.ownerDocument, el = d.createElement('div'), o = {el};
   el.className = cls;
@@ -257,6 +269,7 @@ function render() {
     setLang(v.live, live.langs);
     v.live.ja.textContent = live.ja; v.live.en.textContent = live.en;
     v.live.el.hidden = !live.en;
+    v.live.el.classList.toggle('wait', !live.ja); // まだ訳がない
     if (v.emptyUi !== ui) { v.emptyUi = ui; fillEmpty(v); }
     v.empty.hidden = !!(rows.length || live.en);
     if (stick) r.scrollTop = r.scrollHeight; // 上に戻って読んでいる間は動かさない
@@ -288,7 +301,8 @@ async function pump() {
 function commit(en) {
   en = en.trim();
   if (!en) return;
-  const x = {t: new Date().toLocaleTimeString('ja-JP'), en, ja: '…', tr: live.tr, langs: live.langs};
+  const x = {t: new Date().toLocaleTimeString('ja-JP'), en, ja: live.ja || '…', tr: live.tr, langs: live.langs}; // 確定の訳ができるまで、途中の訳を出しておく
+  live.ja = '';
   rows.push(x); queue.push(x);
 }
 function resetLive() { live = {en: '', ja: '', tr: translator, langs: [src, dst]}; liveDone = ''; }
@@ -489,9 +503,16 @@ $('save').onclick = () => {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 $('pip').hidden = !window.documentPictureInPicture;
-$('pip').onclick = async () => {
-  if (pipWin) { pipWin.close(); return; }
-  try { pipWin = await documentPictureInPicture.requestWindow({width: 640, height: 220}); } catch (e) { setMsg('pipFail', e.message); return; }
+$('slim').hidden = !window.documentPictureInPicture;
+$('pip').onclick = () => pipWin ? pipWin.close() : openPip();
+$('slim').onclick = () => {
+  slim = !slim; store.set('slim', slim ? '1' : '0'); applyOnly();
+  if (!pipWin) { if (slim) openPip(); return; }
+  fitPip();
+  const r = views.at(-1).root; r.scrollTop = r.scrollHeight;
+};
+async function openPip() {
+  try { pipWin = await documentPictureInPicture.requestWindow({width: 640, height: pipHeight()}); } catch (e) { setMsg('pipFail', e.message); return; }
   const d = pipWin.document;
   d.title = t('pipTitle'); d.documentElement.lang = ui; d.documentElement.translate = false; d.head.append(d.importNode($('css'), true));
   d.body.className = 'pip';
@@ -500,7 +521,7 @@ $('pip').onclick = async () => {
   views.push(v); applyFs(); applyOnly(); render(); root.scrollTop = root.scrollHeight;
   $('pip').textContent = t('pipClose');
   pipWin.addEventListener('pagehide', () => { views.splice(views.indexOf(v), 1); pipWin = null; $('pip').textContent = t('pipOpen'); });
-};
+}
 addEventListener('beforeunload', e => { if (session || rows.length) e.preventDefault(); });
 
 $('ui').onclick = () => { setUi(ui === 'en' ? 'ja' : 'en'); store.set('ui', ui); };

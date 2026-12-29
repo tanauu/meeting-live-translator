@@ -125,6 +125,24 @@ const cases = {
     await p.click('#only'); assert.deepEqual(await shown('.en'), [2, 2]); await p.click('#only'); assert.deepEqual(await shown('.en'), [0, 0]);
     p.on('dialog', x => x.accept()); await p.click('#go'); await reopen(p, () => document.body.classList.contains('only'));
   }],
+  '小窓の 1 行モード': [{profile: true, en: true}, async p => {
+    const shown = () => p.evaluate(() => [...documentPictureInPicture.window.document.querySelectorAll('.time, .ja, .en, .empty')].filter(e => e.getClientRects().length).map(e => e.textContent));
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    await p.click('#slim'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.empty')); // 閉じていれば開く
+    assert.deepEqual(await shown(), ['Translations will appear here.']);
+    await p.evaluate(() => T.recs[0].emit([['one', true], ['two', true]])); await p.waitForFunction(() => rows[1]?.ja === 'JA:two'); assert.deepEqual(await shown(), ['JA:two']);
+    await p.evaluate(() => T.recs[0].emit([['slow three', false]])); assert.deepEqual(await shown(), ['JA:two']); // 訳が出るまでは直前の発言のまま
+    await p.waitForFunction(() => live.ja === 'JA:slow three'); assert.deepEqual(await shown(), ['JA:slow three']);
+    await p.evaluate(() => T.recs[0].emit([['slow three!', true]])); assert.deepEqual(await shown(), ['JA:slow three']); // 確定の訳ができるまで途中の訳を残す
+    await p.waitForFunction(() => rows[2].ja === 'JA:slow three!'); assert.deepEqual(await shown(), ['JA:slow three!']);
+    await p.evaluate(() => T.recs[0].emit([['long '.repeat(80) + 'END', true]])); await p.waitForFunction(() => rows[3]?.ja.endsWith('END'));
+    // 長い発言は末尾が見え、行の途中で切れない
+    const [gap, lines] = await p.evaluate(() => { const l = documentPictureInPicture.window.document.querySelector('.log'), e = [...l.querySelectorAll('.ja')].find(e => e.getClientRects().length); return [l.getBoundingClientRect().bottom - e.getBoundingClientRect().bottom, l.clientHeight / 30]; });
+    assert.ok(Math.abs(gap) < 1, 'gap ' + gap); assert.ok(Math.abs(lines - Math.round(lines)) < 0.05, 'lines ' + lines);
+    assert.equal(await p.locator('.row:not(.live) .en:visible').count(), 4); // 本体の表示は変わらない
+    await p.click('#slim'); assert.equal((await shown()).length, 8);
+    await p.click('#slim'); p.on('dialog', x => x.accept()); await p.click('#go'); await reopen(p, () => document.getElementById('slim').ariaPressed === 'true');
+  }],
   async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input, [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);
     assert.deepEqual(await p.evaluate(() => [document.documentElement.translate, document.querySelector('meta[name=google]').content]), [false, 'notranslate']);
