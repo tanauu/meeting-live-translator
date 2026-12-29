@@ -197,7 +197,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.6.1'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.7.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -722,7 +722,7 @@ function listen(s) {
 }
 function stop(s) {
   if (!s || s.stopped) return;
-  s.stopped = true; micStop();
+  s.stopped = true; micOff(); // 次の会議でマイクが勝手に開かないように、オフに戻す
   try { s.rec?.stop(); } catch {}
   s.close(); s.drop();
   if (session === s) session = null;
@@ -758,7 +758,7 @@ function watchLevel(s, stream) {
 
 /* ---------- 自分のマイク ----------
    会議とは別の音声認識で聞き取る。初めは必ずオフで、オンにしたことは保存しない。
-   マイクを開くのは翻訳している間だけで、一時停止・停止・オフで閉じる。マイクの失敗で、会議の字幕を止めない */
+   マイクを開くのは翻訳している間だけで、一時停止・停止・オフで閉じる。停止するとオフに戻る。マイクの失敗で、会議の字幕を止めない */
 let micOn = false, micBusy = false, micOk = false, me = null, lastMic = null, micRun = 0, clash = 0;
 let micAs = store.get('mic') === 'src' ? 'src' : 'dst'; // 自分が話す言語：翻訳先と同じ（dst）か、会議と同じ（src）
 const micPair = () => micAs === 'src' ? [src, dst] : [dst, src];
@@ -784,14 +784,16 @@ function micErr(e) {
 $('mic').onclick = async () => {
   if (micBusy) return;
   if (micOn) { micOff(); return; }
-  let stream = null;
+  let stream = null; const s = session;
   micBusy = true; showMic();
   try {
     const x = await lookMic(); // 1 回のクリックで 1 つしかダウンロードできないので、両方要るときは 2 回に分ける
     if (x.needTr) { await getTranslator(x.a, x.b); if (x.needSr) { setMsg('micNext'); return; } }
     else if (x.needSr && !await SR.install(x.opt)) throw ['micFail', t('srFail')];
     stream = await getMic(); // 始める前なら、許可だけ済ませて、すぐ閉じる
-    micOk = micOn = true; clash = 0; setMsg();
+    micOk = true;
+    if (s?.stopped) return shut(stream); // 許可を待つ間に停止された
+    micOn = true; clash = 0; setMsg();
   } catch (e) { setMsg(...micErr(e)); }
   finally { micBusy = false; showMic(); }
   if (micOn && session && !session.paused) micStart(session, stream); else shut(stream);

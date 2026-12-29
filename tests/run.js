@@ -372,13 +372,17 @@ const cases = {
     assert.deepEqual(await get(() => [document, documentPictureInPicture.window.document].map(d => [d.querySelectorAll('.row.me:not(.live)').length, d.querySelector('.row.last .ja').textContent, getComputedStyle(d.querySelector('.row.me .ja'), '::before').content])), [[2, 'JA:We should move the release.', '"自分"'], [2, 'JA:We should move the release.', '"自分"']]);
     await p.click('#slim'); assert.deepEqual(await get(() => [...documentPictureInPicture.window.document.querySelectorAll('.ja')].filter(e => e.getClientRects().length).map(e => e.textContent)), ['JA:We should move the release.']); await p.click('#slim'); // コンパクトモードは相手の発言だけ
     const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save').then(() => p.click('#saveYes'))]); const f = fs.readFileSync(await d.path(), 'utf8'); assert.match(f, /\] 自分\r\nja>en:確認します\r\n確認します/); assert.match(f, /\d\]\r\nJA:We should/);
-    // 一時停止・停止で閉じ、再開・次の開始でまた開く。オフにしても会議の字幕は続く
+    // 一時停止・停止で閉じ、再開でまた開く。オフにしても会議の字幕は続く
     await p.click('#hold'); assert.equal(await mics(), 'ended'); assert.equal(await pipMic(), ''); await p.click('#hold'); await rec('ja-JP'); await p.waitForFunction(() => me); assert.equal(await mics(), 'ended,live');
     await say('ja-JP', [['言いかけ', false]]); await p.keyboard.press('m'); assert.equal(await mics(), 'ended,ended'); await all(); assert.equal((await all()).at(-1), '自:ja>en:言いかけ'); assert.equal(await get(() => document.body.dataset.mode), 'run'); await say('en-US', [['Go on.', true]]); assert.equal((await all()).at(-1), 'JA:Go on.');
     // 言語を切り替えると、マイクも合わせて変わる。消去すると、遅れた結果も出ない
     await p.keyboard.press('m'); await p.waitForFunction(() => me); await p.selectOption('#src', 'fr'); await rec('fr-FR'); await p.waitForFunction(() => me?.conf.langs.join() === 'ja,fr'); await rec('ja-JP'); await say('ja-JP', [['了解です', true]]); assert.equal((await all()).at(-1), '自:ja>fr:了解です');
     await get(() => { window.old = T.recs.findLast(r => r.lang === 'ja-JP' && r.track); old.emit([['SECRET', false]]); document.getElementById('clear').click(); old.emit([['SECRET', true]]); }); await p.waitForTimeout(300); assert.deepEqual(await all(), []); assert.ok(!(await p.textContent('#log')).includes('SECRET')); assert.ok(await get(() => micOn));
-    await p.click('#go'); await p.waitForTimeout(100); assert.ok(!(await mics()).includes('live')); await p.click('#go'); await p.waitForFunction(() => me); assert.ok((await mics()).endsWith('live'));
+    await p.click('#go'); await p.waitForTimeout(100); assert.ok(!(await mics()).includes('live'));
+    // 停止するとオフに戻り、次の開始ではマイクに触れない。許可を待つ間に停止しても、オンにならない
+    assert.equal(await p.textContent('#mic'), '自分のマイク：オフ'); assert.ok(await p.isHidden('#micNote')); const asked = await get(() => T.ask); await p.click('#go'); await p.waitForFunction(() => session?.rec.running); await p.waitForTimeout(100); assert.deepEqual(await get(() => [T.ask, micOn, !!me]), [asked, false, false]);
+    await get(() => { const g = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = async () => { await new Promise(ok => { window.allow = ok; }); navigator.mediaDevices.getUserMedia = g; return g(); }; }); await p.click('#mic'); await p.waitForFunction(() => window.allow); await p.click('#go'); await get(() => allow()); await p.waitForFunction(() => !micBusy); assert.equal(await get(() => micOn), false); assert.ok(!(await mics()).includes('live'));
+    await p.click('#go'); await p.waitForFunction(() => session?.rec.running); await p.click('#mic'); await p.waitForFunction(() => me); assert.ok((await mics()).endsWith('live'));
     // 会議の言語で話すとき
     await p.selectOption('#micAs', 'src'); await p.waitForFunction(() => me?.conf.langs.join() === 'fr,ja' && me.rec.running); await get(() => me.rec.emit([['bonjour', true]])); assert.equal((await all()).at(-1), '自:fr>ja:bonjour');
     // 開き直すと必ずオフ。話す言語だけ覚えている

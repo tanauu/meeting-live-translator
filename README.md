@@ -52,7 +52,7 @@ Chrome says that you are sharing your screen, but only this page receives it. Th
 
 Press "My microphone" to turn it on. Your speech is then translated too, shown with a "You" label, and included in the saved text.
 
-- **It is always off at first.** The tool does not remember that you turned it on, so it is off again each time you open the page.
+- **It is always off at first.** The tool does not remember that you turned it on, so it is off again each time you stop or open the page. Pausing keeps it on.
 - **Your voice is captured even while you are muted in Teams.** Words you say to yourself, or people near you, may be captured too. Turn it off when you do not need it.
 - The microphone is open only while translation is running. Pausing, stopping or turning it off closes it. While it is on, the small window shows "Mic on".
 - The tool assumes that you speak the target language (such as Japanese) and translates it into the meeting language. If you speak the meeting language, change "I speak" next to the button. You can change it while translating. Only the chosen language is recognized.
