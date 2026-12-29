@@ -63,6 +63,7 @@ const cases = {
     await p.evaluate(() => T.recs[0].emit([['slow done', true], ['half', false]]));
     await p.selectOption('#src', 'fr'); await p.waitForFunction(() => T.recs[1]?.track);
     assert.deepEqual(await p.evaluate(() => [T.recs[1].lang, T.recs[1].track === T.recs[0].track, T.recs[1].track.readyState]), ['fr-FR', true, 'live']);
+    assert.ok(await p.evaluate(() => T.recs.every(r => r.processLocally === true)));
     await p.evaluate(() => T.recs[1].emit([['bonjour', true]]));
     await p.waitForFunction(() => [...document.querySelectorAll('.row:not(.live) .ja')].map(x => x.textContent).join() === 'JA:slow done,JA:half,fr>ja:bonjour');
     assert.match(await p.textContent('#st'), /フランス語→日本語/);
@@ -112,11 +113,8 @@ const cases = {
   '会議向けモデルがなければ標準を使う': [{noQuality: true}, async p => {
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); assert.equal(await p.evaluate(() => T.recs[0].quality), undefined);
   }],
-  'クラウドは明示しないと使わない': [{sr: 'unavailable'}, async p => {
-    assert.ok(await p.isDisabled('#go')); await p.click('summary'); await p.check('#cloud');
-    await p.click('#go:enabled'); await p.waitForFunction(() => T.recs[0]?.track);
-    assert.equal(await p.evaluate(() => T.recs[0].processLocally), undefined); assert.match(await p.textContent('#st'), /クラウド/);
-    await p.uncheck('#cloud'); await p.waitForFunction(() => document.getElementById('go').disabled); assert.equal(await p.evaluate(() => T.recs[0].track.readyState), 'ended');
+  'PC 内で認識できないときは始めない': [{sr: 'unavailable'}, async p => {
+    assert.ok(await p.isDisabled('#go')); assert.match(await p.textContent('#msg'), /音声認識が使えません/); assert.equal(await p.evaluate(() => T.recs.length), 0);
   }],
   '音声なしの共有': [{noAudio: true}, async p => { await p.click('#go'); await p.waitForSelector('#msg:visible'); assert.match(await p.textContent('#msg'), /音声が共有されていません/); }],
   '共有のキャンセル': [{deny: true}, async p => { await p.click('#go'); await p.waitForSelector('#msg:visible'); assert.match(await p.textContent('#msg'), /キャンセル/); }],

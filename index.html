@@ -60,7 +60,6 @@ body.pip .time{display:none}
     <summary>設定</summary>
     <label>よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効。PC には保存しないので、閉じると消えます
       <textarea id="terms" autocomplete="off" rows="2"></textarea></label>
-    <label><input type="checkbox" id="cloud" autocomplete="off"> この PC で音声認識が使えないとき、クラウドの音声認識を使う（<b>会議の音声がブラウザの提供元に送信されます</b>）</label>
   </details>
   <div class="log" id="log" tabindex="0" aria-label="翻訳結果"></div>
 </main>
@@ -75,7 +74,7 @@ const rows = [];            // 確定した発言 {t: 時刻, en: 原文, ja: �
 let live = {en: '', ja: '', tr: null, langs: [src, dst]}; // 話している途中の発言
 let session = null, translator = null, pipWin = null;
 let mode = 'check';         // check | prepare | ready | busy | run | ng
-let local = {ok: false, opt: null}, need = null; // need: ダウンロードが要るもの（look() の結果）
+let local = {opt: null}, need = null; // need: ダウンロードが要るもの（look() の結果）
 
 /* ---------- 表示 ---------- */
 const views = [{root: $('log'), els: [], live: null}];
@@ -174,10 +173,10 @@ async function check() {
 // 選んでいる言語が使えるかを調べる。ng: 使えない理由、need: ダウンロードが要る
 async function look() {
   const [t, s] = await Promise.all([Translator.availability(pair()), checkLocal(src)]);
-  const x = {local: {ok: s.state === 'available', opt: s.opt}, ng: '', needTr: t !== 'available' && !made[src + dst], needSr: !['available', 'unavailable'].includes(s.state)};
+  const x = {local: {opt: s.opt}, ng: '', needTr: t !== 'available' && !made[src + dst], needSr: s.state !== 'available'};
   x.need = x.needTr || x.needSr;
   if (t === 'unavailable') x.ng = `このブラウザでは${langName(src)}→${langName(dst)}の翻訳が使えません。Chrome を最新にしてください。会社の設定で止められている場合もあります。`;
-  else if (s.state === 'unavailable' && !$('cloud').checked) x.ng = `この PC では、PC 内で行う${langName(src)}の音声認識が使えません。Chrome を最新にしてください。\n音声の外部送信が許される会議なら、「設定」でクラウドの音声認識を有効にすると使えます。`;
+  else if (s.state === 'unavailable') x.ng = `この PC では、PC 内で行う${langName(src)}の音声認識が使えません。Chrome を最新にするか、別の言語を選んでください。`;
   return x;
 }
 const made = {}; // 作った翻訳機。言語を戻したときに使い回す
@@ -228,17 +227,15 @@ async function start() {
   watchLevel(s, stream);
   listen(s);
 }
-function showRun() { setMode('run', `${langName(src)}→${langName(dst)}に翻訳中（${local.ok ? '音声認識も翻訳もこの PC の中で実行' : '音声認識はクラウド'}）`); }
+function showRun() { setMode('run', `${langName(src)}→${langName(dst)}に翻訳中（音声認識も翻訳もこの PC の中で実行）`); }
 function listen(s) {
   if (s.stopped) return;
   const r = s.rec = new SR();
-  r.lang = local.ok ? local.opt.langs[0] : LANGS[src][1]; r.continuous = true; r.interimResults = true;
-  if (local.ok) {
-    r.processLocally = true;
-    if (local.opt.quality) r.quality = local.opt.quality;
-    const terms = $('terms').value.split(/[,、\n]/).map(x => x.trim()).filter(Boolean).slice(0, 100);
-    if (s.phrases && terms.length && window.SpeechRecognitionPhrase) try { r.phrases = terms.map(x => new SpeechRecognitionPhrase(x, 3)); } catch (e) { console.warn(e); }
-  }
+  r.lang = local.opt.langs[0]; r.continuous = true; r.interimResults = true;
+  r.processLocally = true; // 必ず PC の中で認識する。外すと音声が外部に送られることがある
+  if (local.opt.quality) r.quality = local.opt.quality;
+  const terms = $('terms').value.split(/[,、\n]/).map(x => x.trim()).filter(Boolean).slice(0, 100);
+  if (s.phrases && terms.length && window.SpeechRecognitionPhrase) try { r.phrases = terms.map(x => new SpeechRecognitionPhrase(x, 3)); } catch (e) { console.warn(e); }
   let fatal = '', wait = 100;
   r.onresult = e => {
     let interim = '', fin = false;
@@ -314,7 +311,6 @@ async function changeLang(e) {
 
 /* ---------- ボタン ---------- */
 $('go').onclick = () => mode === 'run' ? stop(session) : mode === 'prepare' ? prepare() : start();
-$('cloud').onchange = () => { if (!local.ok && !$('cloud').checked) stop(session); if (mode === 'ng' || mode === 'ready' || mode === 'prepare') check(); };
 for (const id of ['src', 'dst']) for (const k in LANGS) $(id).add(new Option(langName(k), k));
 if (LANGS[store.get('src')] && LANGS[store.get('dst')] && store.get('src') !== store.get('dst')) { src = store.get('src'); dst = store.get('dst'); }
 $('src').value = src; $('dst').value = dst;
