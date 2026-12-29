@@ -2,6 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<!-- このページからの外部通信をすべて禁止する（中に書いたスクリプトとスタイルだけを許す） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>会議リアルタイム翻訳</title>
 <style id="css">
@@ -56,9 +58,9 @@ body.pip .time{display:none}
   <div id="msg" role="alert" hidden></div>
   <details class="settings">
     <summary>設定</summary>
-    <label>よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効
-      <textarea id="terms" rows="2" placeholder="例: AUTOSAR, ECU, diagnostic session, Schmidt"></textarea></label>
-    <label><input type="checkbox" id="cloud"> この PC で音声認識が使えないとき、クラウドの音声認識を使う（<b>会議の音声がブラウザの提供元に送信されます</b>）</label>
+    <label>よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効。PC には保存しないので、閉じると消えます
+      <textarea id="terms" autocomplete="off" rows="2" placeholder="例: AUTOSAR, ECU, diagnostic session, Schmidt"></textarea></label>
+    <label><input type="checkbox" id="cloud" autocomplete="off"> この PC で音声認識が使えないとき、クラウドの音声認識を使う（<b>会議の音声がブラウザの提供元に送信されます</b>）</label>
   </details>
   <div class="log" id="log" tabindex="0" aria-label="翻訳結果"></div>
 </main>
@@ -113,7 +115,8 @@ function render() {
     v.empty.hidden = !!(rows.length || live.en);
     if (stick) r.scrollTop = r.scrollHeight; // 上に戻って読んでいる間は動かさない
   }
-  $('save').disabled = $('clear').disabled = !rows.length;
+  $('save').disabled = !rows.length;
+  $('clear').disabled = !(rows.length || live.en);
 }
 
 /* ---------- 翻訳：確定した発言を順番に優先し、空いていれば途中の発言の最新だけを訳す ---------- */
@@ -316,11 +319,18 @@ for (const id of ['src', 'dst']) for (const k in LANGS) $(id).add(new Option(lan
 if (LANGS[store.get('src')] && LANGS[store.get('dst')] && store.get('src') !== store.get('dst')) { src = store.get('src'); dst = store.get('dst'); }
 $('src').value = src; $('dst').value = dst;
 $('src').onchange = $('dst').onchange = changeLang;
-$('terms').value = store.get('terms', '');
-$('terms').onchange = () => store.set('terms', $('terms').value);
+try { localStorage.removeItem('terms'); } catch {} // 前の版が PC に残した用語を消す
 $('plus').onclick = () => { fs = Math.min(48, fs + 2); applyFs(); render(); };
 $('minus').onclick = () => { fs = Math.max(12, fs - 2); applyFs(); render(); };
-$('clear').onclick = () => { if (confirm('表示中の翻訳をすべて消します。よろしいですか？')) { rows.length = queue.length = 0; render(); } };
+$('clear').onclick = () => {
+  if (!confirm('表示中の翻訳をすべて消します。よろしいですか？')) return;
+  rows.length = queue.length = 0;
+  if (live.en && session) { // 話の途中なら、音声認識が持っている言いかけも捨てて、つなぎ直す
+    session.rec.onresult = null;
+    try { session.rec.abort(); } catch {}
+  }
+  resetLive(); render();
+};
 $('save').onclick = () => {
   const a = document.createElement('a'), d = new Date(), p = n => String(n).padStart(2, '0');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(x => `[${x.t}]\r\n${x.ja}\r\n${x.en}\r\n`).join('\r\n')], {type: 'text/plain'}));

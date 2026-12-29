@@ -88,6 +88,22 @@ const cases = {
     await p.evaluate(() => T.recs[0].emit([['你好', true]])); await p.waitForFunction(() => document.querySelector('.ja').textContent === 'zh>ja:你好');
     assert.deepEqual(await p.evaluate(() => [document.querySelector('.en').lang, document.querySelector('.ja').lang]), ['zh', 'ja']);
   }],
+  async '消去で途中の発言も消える'(p) {
+    p.on('dialog', d => d.accept());
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    await p.evaluate(() => T.recs[0].emit([['old', true], ['half', false]])); await p.waitForFunction(() => document.querySelector('.live .ja').textContent === 'JA:half');
+    await p.click('#clear'); await p.waitForFunction(() => T.recs[1]?.track);
+    assert.ok(!/old|half/.test(await p.innerHTML('#log'))); assert.ok(await p.isDisabled('#clear'));
+    await p.evaluate(() => T.recs[1].emit([['new', true]])); await p.waitForFunction(() => document.querySelector('.ja').textContent === 'JA:new');
+    assert.equal(await p.locator('.row:not(.live)').count(), 1);
+  },
+  async '用語を残さず、外部通信もできない'(p) {
+    await p.evaluate(() => localStorage.setItem('terms', 'OLD')); await p.reload(); await p.waitForSelector('#go:enabled');
+    await p.click('summary'); assert.equal(await p.inputValue('#terms'), ''); await p.fill('#terms', 'SECRET'); await p.press('#terms', 'Tab');
+    assert.ok(!/OLD|SECRET/.test(await p.evaluate(() => JSON.stringify({...localStorage}))));
+    await p.reload(); assert.equal(await p.inputValue('#terms'), '');
+    assert.equal(await p.evaluate(() => new Promise(r => { addEventListener('securitypolicyviolation', e => r(e.effectiveDirective)); fetch('https://example.com/').catch(() => {}); setTimeout(() => r('なし'), 2000); })), 'connect-src');
+  },
   '初回の準備': [{sr: 'downloadable', tr: 'downloadable'}, async p => {
     assert.match(await p.textContent('#go'), /準備する/); await p.click('#go');
     await p.waitForFunction(() => /もう一度押して/.test(document.getElementById('st').textContent)); await p.click('#go');
@@ -125,7 +141,8 @@ const cases = {
 (async () => {
   const b = await chromium.launch({channel: 'chromium', ignoreDefaultArgs: ['--mute-audio'], args: ['--auto-select-tab-capture-source-by-title=TONE', '--autoplay-policy=no-user-gesture-required']});
   let ng = 0;
-  for (const [name, c] of Object.entries(cases)) {
+  const [k, n] = (process.argv[2] || '1/1').split('/').map(Number); // 例: 1/3 で、3 つに分けた 1 つ目だけ
+  for (const [name, c] of Object.entries(cases).filter((_, i) => i % n === k - 1)) {
     const [opt, fn] = Array.isArray(c) ? c : [{}, c], ctx = await b.newContext(), p = await ctx.newPage(), errs = [];
     p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message));
     try { await p.addInitScript(mock, opt); await p.goto(url); await p.waitForFunction(() => document.getElementById('go').textContent !== '確認中…'); await fn(p, ctx); assert.deepEqual(errs, []); console.log('OK  ' + name); }
