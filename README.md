@@ -33,6 +33,8 @@ Press "Compact mode" to shrink the small window to a thin strip that shows only 
 
 Press "Pause" to stop the captions while keeping the screen share. What is said while paused is not transcribed and cannot be recovered. Press "Resume" to continue. The button at the top right of the small window does the same.
 
+In long meetings, only recent captions stay on screen. Scroll up and press "Show earlier captions" for older ones. The saved text contains everything.
+
 You can switch languages during a meeting. If the new language is already set up, you do not need to share again.
 Languages are not detected automatically, so switch by hand in mixed-language meetings.
 

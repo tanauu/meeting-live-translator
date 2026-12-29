@@ -102,7 +102,7 @@ const cases = {
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
     await p.evaluate(() => T.recs[0].emit([['old', true], ['half', false]])); await p.waitForFunction(() => document.querySelector('.live .ja').textContent === 'JA:half');
     await p.click('#clear'); await p.waitForFunction(() => T.recs[1]?.track);
-    assert.ok(!/old|half/.test(await p.innerHTML('#log'))); assert.ok(await p.isDisabled('#clear'));
+    assert.ok(!/old|half/.test(await p.textContent('#log'))); assert.ok(await p.isDisabled('#clear'));
     await p.evaluate(() => T.recs[1].emit([['new', true]])); await p.waitForFunction(() => document.querySelector('.ja').textContent === 'JA:new');
     assert.equal(await p.locator('.row:not(.live)').count(), 1);
   },
@@ -207,6 +207,23 @@ const cases = {
     await emit([['one', true], ['three', true], ['six', true]], 1); assert.deepEqual(await st(), [['one', 'three', 'six'], '']);
     await p.selectOption('#src', 'zh'); await p.waitForFunction(() => T.recs[1]?.track);
     await emit([['你好', false], ['世界', false]], 1); assert.equal((await st())[1], '你好世界'); // 中国語・日本語は空白を入れない
+  },
+  async '長い会議でも画面が増え続けない'(p) {
+    const shot = () => p.evaluate(() => [document, documentPictureInPicture.window.document].map(d => { const e = [...d.querySelectorAll('.row:not(.live)')]; return [e.length, e[0].querySelector('.en').textContent, e.at(-1).querySelector('.ja').textContent]; }));
+    const say = (a, b) => p.evaluate(([a, b]) => { for (let i = a; i <= b; i++) T.recs[0].emit([['n' + i, true]]); }, [a, b]);
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.log'));
+    await say(1, 600); await p.waitForFunction(() => rows.length === 600 && rows.every(x => x.done), null, {timeout: 20000}); await p.waitForTimeout(100);
+    const [main, pip] = await shot(); assert.ok(main[0] <= 250 && pip[0] <= 38, [main[0], pip[0]].join()); assert.equal(main[2], 'JA:n600'); assert.equal(pip[2], 'JA:n600');
+    assert.ok(await p.evaluate(() => [...document.querySelectorAll('.row:not(.live)')].every(e => e.querySelector('.ja').textContent === 'JA:' + e.querySelector('.en').textContent))); // 訳がずれない
+    // 古い字幕を最初まで出せて、読んでいた位置が動かない
+    const pos = () => p.evaluate(en => [...document.querySelectorAll('.row')].find(e => e.querySelector('.en').textContent === en).getBoundingClientRect().top, main[1]);
+    await p.evaluate(() => { document.getElementById('log').scrollTop = 0; }); const y = await pos(); await p.click('.older'); assert.ok(Math.abs(await pos() - y) < 60);
+    while (await p.isVisible('.older')) await p.evaluate(() => document.querySelector('.older').click());
+    assert.deepEqual((await shot())[0], [600, 'n1', 'JA:n600']);
+    await p.evaluate(() => { document.getElementById('log').scrollTop = 0; }); await say(601, 602); await p.waitForFunction(() => rows.at(-1).done); await p.waitForTimeout(50); assert.equal((await shot())[0][0], 602); // 読んでいる間は外さない
+    await p.evaluate(() => { const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; }); await say(603, 603); await p.waitForTimeout(100); assert.ok((await shot())[0][0] <= 250); // 最新に戻ると減る
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save')]); const f = fs.readFileSync(await d.path(), 'utf8'); for (const n of [1, 300, 603]) assert.ok(f.includes(`JA:n${n}\r\nn${n}\r\n`)); // 保存にはすべて入る
+    p.on('dialog', x => x.accept()); await p.click('#clear'); await p.waitForFunction(() => T.recs[1]?.track); await p.evaluate(() => T.recs[1].emit([['new', true]])); await p.waitForFunction(() => rows[0]?.done); assert.deepEqual((await shot()).map(x => x[0]), [1, 1]);
   },
   async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input, [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);

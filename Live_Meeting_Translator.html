@@ -63,6 +63,7 @@ textarea{display:block;width:100%;margin-top:6px;font:inherit;background:var(--s
 .view{display:flex;flex-wrap:wrap;gap:8px;padding-right:12px;margin-right:4px;border-right:1px solid var(--line)}
 .log{flex:1;overflow-y:auto;padding:14px 18px;scrollbar-width:thin}
 .log:focus-visible{outline-offset:-2px}
+.older{display:block;margin:0 auto 8px}
 .row{display:grid;grid-template-columns:64px 1fr;column-gap:12px;padding:8px 0}
 .row>*{grid-column:2}
 .row .time{grid-column:1;grid-row:1/3;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums;padding-top:calc(var(--fs)*.75 - 9px)}
@@ -155,7 +156,7 @@ const TX = {
   en: {
     title: 'Live Meeting Translator', other: '日本語', lang: {en: 'English', fr: 'French', vi: 'Vietnamese', zh: 'Chinese', ja: 'Japanese'},
     save: 'Save', saving: 'Finishing…', notYet: '(saved before the translation was finished; not final)', clear: 'Clear', srcLabel: 'Meeting language', dstLabel: 'Translate to', settings: 'Settings',
-    only: 'Translation only', slim: 'Compact mode', smaller: 'Smaller text', larger: 'Larger text', level: 'Volume', swap: 'Swap languages', log: 'Captions', empty: 'Translations will appear here.',
+    older: 'Show earlier captions', only: 'Translation only', slim: 'Compact mode', smaller: 'Smaller text', larger: 'Larger text', level: 'Volume', swap: 'Swap languages', log: 'Captions', empty: 'Translations will appear here.',
     steps: ['Share the sound', 'Press Start, choose "Entire screen", and turn on "Also share system audio".', 'Pop out the captions', 'The small window stays on top of Teams during the meeting.', 'Follow along', 'Colored text is still being spoken. It is finalized when the speaker pauses.'],
     terms: 'Frequent terms and names (in the meeting language, separated by commas). They help speech recognition. Applied from the next start. Not saved on this PC, so they are gone when you close the page.',
     pipOpen: 'Pop out captions', pipClose: 'Close pop-out', pipTitle: 'Captions', pipFail: e => `Could not open the pop-out: ${e}`,
@@ -184,7 +185,7 @@ const TX = {
   ja: {
     title: '会議リアルタイム翻訳', other: 'English', lang: {en: '英語', fr: 'フランス語', vi: 'ベトナム語', zh: '中国語', ja: '日本語'},
     save: '保存', saving: '翻訳待ち…', notYet: '（翻訳が終わる前に保存したため、訳は未確定）', clear: '消去', srcLabel: '会議の言語', dstLabel: '翻訳先', settings: '設定',
-    only: '訳文だけ', slim: 'コンパクトモード', smaller: '文字を小さく', larger: '文字を大きく', level: '音量', swap: '言語を入れ替える', log: '翻訳結果', empty: 'ここに翻訳が出ます。',
+    older: '前の字幕を表示', only: '訳文だけ', slim: 'コンパクトモード', smaller: '文字を小さく', larger: '文字を大きく', level: '音量', swap: '言語を入れ替える', log: '翻訳結果', empty: 'ここに翻訳が出ます。',
     steps: ['音を共有する', '「開始」を押し、「画面全体」を選んで「システム音声も共有」をオンにします。', '字幕を小窓で出す', '小窓は Teams の上に出たままになります。', '読みながら聞く', '色付きの文字は話している途中です。話が区切れると確定します。'],
     terms: 'よく出る用語・人名（会議の言語で、カンマ区切り）。聞き取りのヒントになります。次の開始から有効。PC には保存しないので、閉じると消えます',
     pipOpen: '字幕を小窓で出す', pipClose: '小窓を閉じる', pipTitle: '字幕', pipFail: e => `小窓を開けませんでした：${e}`,
@@ -272,11 +273,11 @@ function applyOnly() {
   $('only').setAttribute('aria-pressed', only); $('slim').setAttribute('aria-pressed', slim);
 }
 function changeFs(d) { fs = Math.min(48, Math.max(12, fs + d)); store.set('fs', fs); applyFs(); render(); if (slim) fitPip(); }
-function makeRow(root, cls) {
+function makeRow(root, cls, before = null) {
   const d = root.ownerDocument, el = d.createElement('div'), o = {el};
   el.className = cls;
   for (const k of ['time', 'ja', 'en']) { o[k] = d.createElement('div'); o[k].className = k; el.append(o[k]); }
-  root.append(el);
+  root.insertBefore(el, before);
   return o;
 }
 function setLang(o, [a, b]) { o.en.lang = a; o.ja.lang = b; } // 漢字の字形を言語に合わせる
@@ -288,20 +289,50 @@ function fillEmpty(v) {
   for (let i = 0; i < x.length; i += 2) { const li = document.createElement('li'), b = document.createElement('b'); b.textContent = x[i]; li.append(b, x[i + 1]); ol.append(li); }
   v.empty.replaceChildren(ol);
 }
+// 長い会議でも重くならないように、画面に置く字幕は新しいものだけにし、変わった字幕だけを書き換える。
+// 全部の発言は rows にあり、保存にはすべて入る。本体では、古い字幕もボタンで出せる。
+const KEEP = 200, KEEP_PIP = 30;
+const changed = []; // 訳が変わった発言。次の render() で書き換える
+function addRow(v, i, before) {
+  const x = rows[i], o = makeRow(v.root, 'row', before);
+  x.i = i; o.time.textContent = x.t; setLang(o, x.langs); o.ja.textContent = x.ja; o.en.textContent = x.en;
+  return o;
+}
+function build(v, keep) { // v.els は rows[v.from] から後ろの字幕
+  const r = v.root, d = r.ownerDocument;
+  v.from = Math.max(0, rows.length - keep); v.els = []; v.emptyUi = '';
+  v.empty = d.createElement('div'); v.empty.className = 'empty';
+  v.older = d.createElement('button'); v.older.className = 'older'; v.older.onclick = () => showOlder(v);
+  r.replaceChildren(v.empty, v.older);
+  v.live = makeRow(r, 'row live');
+}
+function showOlder(v) {
+  const n = Math.min(KEEP, v.from), first = v.els[0].el, top = first.getBoundingClientRect().top;
+  v.els.unshift(...Array.from({length: n}, (_, k) => addRow(v, v.from - n + k, first)));
+  v.from -= n; render();
+  v.root.scrollTop += first.getBoundingClientRect().top - top; // 読んでいた位置を保つ
+}
 function render() {
   for (const v of views) {
-    const r = v.root, stick = r.scrollHeight - r.scrollTop - r.clientHeight < 60;
-    if (v.els.length > rows.length || !v.live) { r.replaceChildren(); v.els = []; v.live = makeRow(r, 'row live'); v.emptyUi = ''; v.empty = r.ownerDocument.createElement('div'); v.empty.className = 'empty'; r.prepend(v.empty); }
-    while (v.els.length < rows.length) { const o = makeRow(r, 'row'); o.time.textContent = rows[v.els.length].t; setLang(o, rows[v.els.length].langs); v.els.push(o); r.append(v.live.el); }
-    rows.forEach((x, i) => { if (v.els[i].ja.textContent !== x.ja) v.els[i].ja.textContent = x.ja; if (v.els[i].en.textContent !== x.en) v.els[i].en.textContent = x.en; });
+    const r = v.root, keep = v === views[0] ? KEEP : KEEP_PIP, stick = r.scrollHeight - r.scrollTop - r.clientHeight < 60;
+    if (!v.live || v.from + v.els.length > rows.length) build(v, keep);
+    for (let i = v.from + v.els.length; i < rows.length; i++) v.els.push(addRow(v, i, v.live.el));
+    for (const x of changed) { const o = rows[x.i] === x && v.els[x.i - v.from]; if (o) o.ja.textContent = x.ja; } // 消去された発言は無視する
+    if (stick && v.els.length > keep * 1.25) { // 少しずつではなく、まとめて外す。上に戻って読んでいる間は外さない
+      const n = v.els.length - keep;
+      for (const o of v.els.splice(0, n)) o.el.remove();
+      v.from += n;
+    }
     setLang(v.live, live.langs);
     v.live.ja.textContent = live.ja; v.live.en.textContent = live.en;
     v.live.el.hidden = !live.en;
     v.live.el.classList.toggle('wait', !live.ja); // まだ訳がない
-    if (v.emptyUi !== ui) { v.emptyUi = ui; fillEmpty(v); }
+    if (v.emptyUi !== ui) { v.emptyUi = ui; fillEmpty(v); v.older.textContent = t('older'); }
     v.empty.hidden = !!(rows.length || live.en);
+    v.older.hidden = !v.from || v !== views[0];
     if (stick) r.scrollTop = r.scrollHeight; // 上に戻って読んでいる間は動かさない
   }
+  changed.length = 0;
   showSave();
   $('clear').disabled = !(rows.length || live.en);
 }
@@ -317,7 +348,7 @@ async function pump() {
       if (queue.length) {
         const x = queue.shift();
         try { x.ja = await x.tr.translate(x.en); } catch (e) { x.ja = t('rowFail'); console.error(e); }
-        x.done = true;
+        x.done = true; changed.push(x);
       } else if (live.en && live.en !== liveDone) {
         const cur = live, en = live.en;
         liveDone = en;
@@ -441,13 +472,15 @@ function listen(s) {
   if (local.opt.quality) r.quality = local.opt.quality;
   const terms = $('terms').value.split(/[,、\n]/).map(x => x.trim()).filter(Boolean).slice(0, 100);
   if (s.phrases && terms.length && window.SpeechRecognitionPhrase) try { r.phrases = terms.map(x => new SpeechRecognitionPhrase(x, 3)); } catch (e) { console.warn(e); }
-  let fatal = '', wait = 100;
+  let fatal = '', wait = 100, settled = 0;
   r.onresult = e => {
     if (born !== epoch || (session && session !== s)) return; // 消去の前、または前回の翻訳の結果
     let interim = '', fin = false;
     s.fails = 0;
-    // resultIndex は、変わった最初の位置。確定はそこから拾い、途中の字幕は、変わっていない前の部分も含めて組み立てる
-    for (let i = 0; i < e.results.length; i++) {
+    // resultIndex は、変わった最初の位置。確定はそこから拾い、途中の字幕は、変わっていない前の部分も含めて組み立てる。
+    // 先頭から続く確定済みの結果は、長い会議では増え続けるので、次から見ない
+    while (settled < e.resultIndex && e.results[settled]?.isFinal) settled++;
+    for (let i = Math.min(settled, e.resultIndex); i < e.results.length; i++) {
       const t = e.results[i][0].transcript;
       if (!e.results[i].isFinal) interim = join(interim, t);
       else if (i >= e.resultIndex) { commit(t); fin = true; }
