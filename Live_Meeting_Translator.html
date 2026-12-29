@@ -244,7 +244,7 @@ body.slim.tight:not(.fresh) .row.me{display:none!important}
 </main>
 <script>
 'use strict';
-const VERSION = '1.10.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.10.1'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -902,17 +902,17 @@ function micErr(e) {
 $('mic').onclick = async () => {
   if (micBusy) return;
   if (micOn) { micOff(); return; }
-  let stream = null; const s = session;
+  let stream = null, asking = false; const s = session;
   micBusy = true; showMic();
   try {
     const x = await lookMic(); // 1 回のクリックで 1 つしかダウンロードできないので、両方要るときは 2 回に分ける
     if (x.needTr) { await getTranslator(x.a, x.b); if (x.needSr) { setMsg('micNext'); return; } }
     else if (x.needSr && !await SR.install(x.opt)) throw ['micFail', t('srFail')];
-    stream = await getMic(); // 始める前なら、許可だけ済ませて、すぐ閉じる
+    asking = true; stream = await getMic(); // 始める前なら、許可だけ済ませて、すぐ閉じる
     micOk = true;
     if (s?.stopped) return shut(stream); // 許可を待つ間に停止された
     micOn = true; clash = 0; setMsg(); showNote();
-  } catch (e) { setMsg(...micErr(e)); }
+  } catch (e) { setMsg(...(!asking && e.name === 'NotAllowedError' ? ['micAgain'] : micErr(e))); } // マイクを求める前なら、許可されなかったのはデータの取得
   finally { micBusy = false; showMic(); }
   if (micOn && slim) fitPip(); // 自分の訳の分だけ高くする
   if (micOn && session && !session.paused) micStart(session, stream); else shut(stream);
@@ -1023,6 +1023,7 @@ $('swap').onclick = () => { $('src').value = dst; changeLang({target: $('src')})
 $('plus').onclick = () => changeFs(2);
 $('minus').onclick = () => changeFs(-2);
 $('clear').onclick = () => {
+  hush(); // 確認画面の間は、キーを離したことが届かない
   if (!confirm(t('confirmClear'))) return;
   rows.length = queue.length = 0;
   epoch++;
@@ -1143,7 +1144,7 @@ async function openPip() {
   $('pip').textContent = t('pipClose');
   pipWin.addEventListener('pagehide', () => { views.splice(views.indexOf(v), 1); pipWin = pip = null; $('pip').textContent = t('pipOpen'); });
 }
-addEventListener('beforeunload', e => { if (session || rows.length) e.preventDefault(); });
+addEventListener('beforeunload', e => { hush(); if (session || rows.length) e.preventDefault(); });
 
 $('ui').onclick = () => { setUi(ui === 'en' ? 'ja' : 'en'); store.set('ui', ui); };
 $('only').onclick = () => {

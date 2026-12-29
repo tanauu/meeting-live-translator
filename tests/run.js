@@ -444,6 +444,18 @@ const cases = {
     const names = () => p.evaluate(() => { const d = documentPictureInPicture.window.document; return [...d.querySelectorAll('.row:not(.live) .ja')].map(e => d.defaultView.getComputedStyle(e, '::before').content); }); assert.deepEqual(await names(), ['"相手"', '"自分"']);
     await p.click('#ui'); assert.deepEqual(await names(), ['"Other"', '"You"']); assert.match((await look())[1], /^"You"/);
   },
+  async '押したまま確認画面が出ても聞き続けない'(p) {
+    await p.check('#ptt'); await p.click('#mic'); await p.click('#go'); await p.waitForFunction(() => me?.rec.running); await p.evaluate(() => { session.rec.emit([['Hello.', true]]); }); await p.waitForFunction(() => rows[0]?.done);
+    // 確認画面の間は、キーを離したことが届かない
+    p.on('dialog', d => d.dismiss()); await p.focus('#log'); await p.keyboard.down('v'); assert.ok(await p.evaluate(() => me.track.enabled)); await p.click('#clear'); await p.waitForFunction(() => !talking && !me.track.enabled); assert.equal(await p.evaluate(() => rows.length), 1); await p.keyboard.up('v');
+    await p.keyboard.down('v'); assert.ok(await p.evaluate(() => me.track.enabled)); await p.evaluate(() => { window.dispatchEvent(new Event('beforeunload', {cancelable: true})); }); await p.waitForFunction(() => !talking && !me.track.enabled); await p.keyboard.up('v');
+  },
+  async 'データの取得が許可されないときの案内'(p) {
+    const text = () => p.textContent('#msg'), no = () => { throw new DOMException('gesture', 'NotAllowedError'); };
+    await p.evaluate(no => { const f = eval('(' + no + ')'), a = Translator.availability; Translator.availability = async x => x.sourceLanguage === 'ja' ? 'downloadable' : a(x); window.c0 = Translator.create; Translator.create = async x => x.sourceLanguage === 'ja' ? f() : c0(x); }, no.toString());
+    await p.click('#mic'); await p.waitForFunction(() => !micBusy && msg.length); assert.match(await text(), /データが必要.*もう一度/); assert.equal(await p.evaluate(() => T.ask), 0);
+    await p.evaluate(no => { Translator.create = c0; navigator.mediaDevices.getUserMedia = eval('(async ' + no + ')'); }, no.toString().replace('() => {', '() => {')); await p.click('#mic'); await p.waitForFunction(() => !micBusy); assert.match(await text(), /マイクが許可されていません/);
+  },
   '小窓の操作ボタンと自分の訳': [{}, async p => {
     const W = f => p.evaluate(f), hit = k => p.evaluate(k => documentPictureInPicture.window.document.querySelector('.ctl .' + k).click(), k);
     await p.click('#go'); await p.waitForFunction(() => session?.rec.running); await p.click('#pip'); await p.waitForFunction(() => pip?.mic);
