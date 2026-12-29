@@ -197,7 +197,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.6.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.6.1'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -740,19 +740,20 @@ function watchLevel(s, stream) {
   ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(an);
   ac.resume();
   let heard = Date.now(), warned = false;
+  const sound = () => { heard = Date.now(); warned = false; if (msg[0] === 'silent') setMsg(); }; // ほかの通知（マイクが切れた理由など）は消さない
   const id = setInterval(() => {
-    if (s.paused) { heard = Date.now(); if (warned) { warned = false; setMsg(); } pushLevel(0); return; }
+    if (s.paused) { sound(); pushLevel(0); return; }
     an.getFloatTimeDomainData(buf);
     const rms = Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length);
     $('lv').value = Math.min(1, Math.sqrt(rms) * 1.6);
     pushLevel($('lv').value);
-    if (rms > 1e-4) { heard = Date.now(); if (warned) { warned = false; setMsg(); } }
-    else if (!warned && Date.now() - heard > 20000) {
+    if (rms > 1e-4) sound();
+    else if ((!warned || !msg.length) && Date.now() - heard > 20000) { // ほかの操作で消えたら、出し直す
       warned = true;
       setMsg('silent');
     }
   }, 120);
-  s.close = () => { clearInterval(id); levels.fill(0); pushLevel(0); ac.close(); if (warned) setMsg(); };
+  s.close = () => { clearInterval(id); levels.fill(0); pushLevel(0); ac.close(); if (msg[0] === 'silent') setMsg(); };
 }
 
 /* ---------- 自分のマイク ----------
@@ -859,11 +860,14 @@ function clashed() { if (me && ++clash >= 2) { micOff(); setMsg('micClash'); } }
 
 /* ---------- 言語の切り替え ---------- */
 async function changeLang(e) {
-  const old = [src, dst];
+  const old = [src, dst], spoke = micPair()[0];
   src = $('src').value; dst = $('dst').value;
   if (src === dst) { if (e.target === $('src')) dst = old[0]; else src = old[1]; } // 同じ言語になったら入れ替える
   $('src').value = src; $('dst').value = dst;
-  store.set('src', src); store.set('dst', dst); showMic();
+  store.set('src', src); store.set('dst', dst);
+  const as = spoke === src ? 'src' : spoke === dst ? 'dst' : micAs; // 入れ替えても、自分が話す言語は変えない
+  if (as !== micAs) { micAs = as; store.set('mic', as); }
+  showMic();
   const s = session;
   if (!s) return recheck();
   // 翻訳中：共有はそのままで、音声認識と翻訳だけを切り替える
@@ -921,6 +925,7 @@ $('saveYes').onclick = async () => {
   saving = true; showSave();
   try {
     if (!session || session.paused) await until(() => [lastRec, lastMic].every(x => !x || x.ended));
+    else if (!me) await until(() => !lastMic || lastMic.ended); // マイクをオフにした直後
     const list = rows.slice(); // 翻訳中なら、押したときまでの発言
     await until(() => list.every(x => x.done));
     if (born === epoch) download(list); // 待つ間に消去されたら、保存しない

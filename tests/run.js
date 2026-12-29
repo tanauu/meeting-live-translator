@@ -394,6 +394,30 @@ const cases = {
     await reopen(p, () => src === 'ja'); assert.deepEqual(await opts(), ['フランス語', '日本語']);
     for (const k of ['ja', 'en']) { await p.evaluate(k => setUi(k), k); assert.doesNotMatch(await p.evaluate(() => document.documentElement.textContent.replace(document.querySelector('script').textContent, '')), /\[object|undefined/); }
   },
+  async '言語を入れ替えても自分が話す言語は変わらない'(p) {
+    const me1 = () => p.$eval('#micAs', e => e.selectedOptions[0].textContent);
+    assert.equal(await me1(), '日本語'); await p.click('#swap'); assert.equal(await me1(), '日本語'); await p.click('#swap'); assert.equal(await me1(), '日本語');
+    await p.selectOption('#micAs', 'src'); assert.equal(await me1(), '英語'); await p.click('#swap'); assert.equal(await me1(), '英語');
+    await reopen(p, () => src === 'ja'); assert.equal(await me1(), '英語');
+    await p.selectOption('#src', 'fr'); assert.equal(await me1(), '英語'); // 英語は翻訳先として残っている
+  },
+  async 'マイクの通知と無音の警告が消し合わない'(p) {
+    const text = () => p.textContent('#msg'), has = x => p.waitForFunction(x => document.getElementById('msg').textContent.includes(x), x);
+    await p.click('#go'); await p.waitForFunction(() => session?.rec.running);
+    await p.evaluate(() => { window.gain = 0; const f = AnalyserNode.prototype.getFloatTimeDomainData; AnalyserNode.prototype.getFloatTimeDomainData = function (b) { f.call(this, b); b.fill(gain); }; const n = Date.now; window.skip = 0; Date.now = () => n() + skip; });
+    await p.waitForTimeout(300); await p.evaluate(() => { skip += 21000; }); await has('音が届いていません');
+    await p.click('#mic'); await p.waitForFunction(() => me?.rec.running); await has('音が届いていません'); // マイクをオンにしても、無音が続く間は警告を出し直す
+    await p.evaluate(() => { const r = me.rec; r.onerror({error: 'audio-capture'}); r.onend(); }); await has('自分の声の認識が止まりました');
+    await p.evaluate(() => { gain = .3; }); await p.waitForTimeout(500); assert.match(await text(), /自分の声の認識が止まりました/); // 音が戻っても、マイクの理由は残す
+    await p.evaluate(() => { gain = 0; }); await p.waitForTimeout(300); await p.evaluate(() => { skip += 21000; }); await has('音が届いていません'); await p.evaluate(() => { gain = .3; }); await p.waitForFunction(() => document.getElementById('msg').hidden);
+  },
+  'マイクをオフにした直後の保存': [{}, async p => {
+    p.on('dialog', d => d.accept());
+    await p.click('#mic'); await p.click('#go'); await p.waitForFunction(() => me?.rec.running && session.rec.running);
+    await p.evaluate(() => { session.rec.emit([['Hello.', true]]); const r = me.rec, end = r.onend; r.emit([['最後の言葉', false]]); r.onend = () => setTimeout(end, 400); });
+    await p.keyboard.press('m'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save').then(() => p.click('#saveYes'))]);
+    assert.match(fs.readFileSync(await d.path(), 'utf8'), /最後の言葉/);
+  }],
   'マイクの失敗で会議の字幕を止めない': [{micErr: 'NotAllowedError'}, async p => {
     const ok = async () => { await p.waitForFunction(() => document.body.dataset.mode === 'run' && session.rec.running); await p.evaluate(() => { rows.length = 0; session.rec.emit([['fine', true]]); }); await p.waitForFunction(() => rows[0]?.ja === 'JA:fine'); };
     const on = async () => { await p.click('#mic'); await p.waitForFunction(() => me?.rec.running); }, off = () => p.waitForFunction(() => !micOn && !me && document.getElementById('mic').getAttribute('aria-pressed') === 'false' && T.mics.every(x => x.readyState === 'ended')), msg = x => p.waitForFunction(x => document.getElementById('msg').textContent.includes(x), x);
