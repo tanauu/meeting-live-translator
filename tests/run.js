@@ -5,7 +5,7 @@ const url = 'file://' + path.resolve(__dirname, '../index.html');
 const mock = o => {
   const T = window.T = {recs: [], tr: [], sr: o.sr || 'available', installed: 0};
   window.SpeechRecognition = window.webkitSpeechRecognition = class {
-    static async available(x) { if (x.quality && o.noQuality || x.langs[0] === o.noLang) return 'unavailable'; return T.sr; }
+    static async available(x) { if (x.quality && o.noQuality || [o.noLang].flat().includes(x.langs[0])) return 'unavailable'; return T.sr; }
     static async install() { T.installed++; T.sr = 'available'; return true; }
     constructor() { T.recs.push(this); }
     start(t) { this.track = t; } stop() { setTimeout(() => this.onend()); } abort() { this.stop(); }
@@ -78,6 +78,12 @@ const cases = {
     assert.equal(await p.evaluate(() => T.recs[0].track.readyState), 'ended');
     await p.selectOption('#src', 'fr'); await p.waitForFunction(() => /準備する/.test(document.getElementById('go').textContent));
     await p.selectOption('#src', 'en'); await p.waitForFunction(() => document.getElementById('go').textContent === '開始');
+  }],
+  '中国語（別名の言語コードと字形）': [{noLang: 'zh-CN'}, async p => {
+    await p.selectOption('#src', 'zh'); await p.waitForSelector('#go:enabled'); await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    assert.equal(await p.evaluate(() => T.recs[0].lang), 'cmn-Hans-CN');
+    await p.evaluate(() => T.recs[0].emit([['你好', true]])); await p.waitForFunction(() => document.querySelector('.ja').textContent === 'zh>ja:你好');
+    assert.deepEqual(await p.evaluate(() => [document.querySelector('.en').lang, document.querySelector('.ja').lang]), ['zh', 'ja']);
   }],
   '初回の準備': [{sr: 'downloadable', tr: 'downloadable'}, async p => {
     assert.match(await p.textContent('#go'), /準備する/); await p.click('#go');
