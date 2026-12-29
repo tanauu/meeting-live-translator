@@ -88,17 +88,32 @@ Sound from the PC → 1. Capture → 2. Speech to text → 3. Translation → Ca
 
 - **Steps 2 and 3 are AI models that run on your PC.** They are downloaded during the first setup and then run locally. No cloud AI is used, and there is no usage fee.
 - **While someone is speaking, you see a provisional translation (in color).** When the utterance ends, the whole of it is translated again and fixed. Between languages with different word order, the provisional text can change a lot.
-- **Sentences that were cut in the middle are joined and translated again.** Speech recognition can end an utterance at a short pause. If the last one did not end a sentence and more speech follows at once, both go into the same line and are translated as a whole, so a translation can change after it appears. A comma, a colon or an English abbreviation such as "Dr." or "Fig." at the end means that more is coming. The last word helps even without punctuation: words such as "and", "the", French "de", Vietnamese "của" or Japanese が mean that more is coming, and Japanese です / ます or Vietnamese "ạ" / "nhé" mean that the sentence is over. For Chinese, only punctuation and pauses are used. Speech that starts with a reply such as "No, …" or "Okay, …" is joined only if the previous words clearly stop in mid-sentence. Still, the tool cannot tell speakers apart, so words from two people may be joined. You can turn this off under "Settings".
+- **Sentences that were cut in the middle are joined into one line and translated again.** A translation can change after it appears. See [How sentences are joined](#how-sentences-are-joined) for the rules.
 - **Finished utterances are translated first, in order.** The latest unfinished one is translated only when nothing else is waiting, which helps to keep delays from building up.
 - **If speech recognition stops, for example after silence, it reconnects by itself.** Unfinished speech is kept.
 - **If a translation does not come back within 10 seconds, it is skipped.** That line says so, and the next one is translated.
+
+### How sentences are joined
+
+Speech recognition can end an utterance at a short pause, and translating the pieces separately gives poor results. The tool decides whether to join them from how the last utterance ended and how long the pause was. The first translation stays on screen until the new one is ready, so captions are not delayed.
+
+| How the last utterance ended | Examples | Joined if more speech follows within |
+|---|---|---|
+| The sentence is over | `.` `?` `。`, Japanese です / ます, Vietnamese "ạ" / "nhé" | Never joined |
+| More is coming | A comma or colon, "and", "the", French "de", Vietnamese "của", Japanese が / ので, English abbreviations ("Dr.", or "Fig." before a number) | 3 seconds |
+| Neither | "next Tuesday" | 2 seconds (0.8 seconds if no punctuation has appeared yet) |
+
+- **Speech that starts with a reply** ("No, …", "Okay, …" and so on) often comes from another person. It is joined only if the last utterance shows that more is coming, and only within 0.8 seconds. Corrections such as "No, wait" do not count as replies.
+- Nothing is joined beyond 240 characters of original text (100 for Chinese and Japanese), or across a pause with the "Pause" button or a language switch.
+- For Chinese, only punctuation, pauses and reply words are used.
+- **The tool cannot tell speakers apart.** If words from different people are joined too often, turn off "Join split sentences" under "Settings".
 
 ### Limits of accuracy
 
 Use the captions as an aid for following the conversation. Do not rely on them alone for numbers, dates, deadlines or negatives ("will" / "will not").
 
 - Translation sees only the text, not the audio, so a mishearing in step 2 (such as "can" for "can't") is translated as it is. If a translation looks odd, check the original text shown below it.
-- Each sentence is translated separately, without the earlier conversation. Speech with many words like "it" can come out unnatural.
+- Each line is translated separately, without the earlier conversation. Speech with many words like "it" can come out unnatural.
 - The models are small enough to run quickly on a PC, so they are weaker with technical terms and subtle wording.
 
 ## Processing status and version
@@ -123,6 +138,7 @@ Chrome's own traffic, such as downloading models, is not covered by this display
 | "Stopped" in the small window | Look at the main page for the reason, then press "Start" and share again |
 | "(could not be translated)" on a line | Only that line failed. Read the original text. If it keeps happening, reload the page (save first if you need the text) |
 | Names and technical terms are misheard | Add them under "Settings", in the meeting language |
+| Words from different people, or unrelated sentences, end up in one line | Turn off "Join split sentences" under "Settings" |
 | Other sounds are translated too | All sound from the PC is captured. Stop videos and music, or open Teams in a Chrome tab and share only that tab |
 
 ## How meeting content is handled
