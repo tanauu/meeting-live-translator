@@ -148,6 +148,13 @@ const cases = {
     assert.ok(await p.isHidden('#hold')); await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track); await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window);
     const badge = () => p.evaluate(() => { const b = documentPictureInPicture.window.document.querySelector('.badge'); return b.getClientRects().length ? b.textContent : ''; });
     assert.equal(await badge(), '');
+    // 小窓のボタンでも止めて再開でき、字幕と重ならない。始まる前は出ない
+    const pipBtn = () => p.evaluate(() => { const b = documentPictureInPicture.window.document.querySelector('.ctl button'); return b.getClientRects().length ? b.ariaLabel : ''; });
+    const pipClick = () => p.evaluate(() => documentPictureInPicture.window.document.querySelector('.ctl button').click());
+    assert.equal(await pipBtn(), '一時停止'); await pipClick(); await mode('pause'); await p.waitForFunction(() => session.idle); assert.equal(await pipBtn(), '再開');
+    const clear = () => p.evaluate(() => { const d = documentPictureInPicture.window.document, l = d.querySelector('.log'); return l.getBoundingClientRect().right - parseFloat(getComputedStyle(l).paddingRight) <= d.querySelector('.ctl').getBoundingClientRect().left; });
+    assert.ok(await clear()); await pipClick(); await mode('run'); assert.ok(await clear()); assert.equal(await n(), 2);
+    await p.evaluate(() => { T.recs.shift(); }); // ここからは再開後の認識を 1 つ目として数える
     await p.evaluate(() => T.recs[0].emit([['half', false]])); await p.click('#hold'); await mode('pause');
     await p.waitForFunction(() => session.idle); assert.equal(await p.textContent('#hold'), '再開'); assert.equal(await badge(), '一時停止中');
     await p.waitForFunction(() => rows[0]?.ja === 'JA:half'); // 言いかけは残る
@@ -158,7 +165,7 @@ const cases = {
     await p.click('#hold'); await p.waitForFunction(() => session.idle); await p.selectOption('#src', 'fr'); await p.waitForFunction(() => !document.getElementById('src').disabled); // 一時停止中の言語の切り替え
     assert.equal(await n(), 3); await mode('pause'); await p.click('#hold'); assert.equal(await p.evaluate(() => T.recs[3].lang), 'fr-FR');
     await p.evaluate(() => T.recs[3].emit([['oui', true]])); await p.waitForFunction(() => rows.at(-1).ja === 'fr>ja:oui');
-    await p.click('#hold'); await p.waitForFunction(() => session.idle); await p.click('#go'); await mode('ready'); assert.ok(await p.isHidden('#hold')); assert.equal(await badge(), ''); assert.equal(await p.evaluate(() => T.recs[0].track.readyState), 'ended');
+    await p.click('#hold'); await p.waitForFunction(() => session.idle); await p.click('#go'); await mode('ready'); assert.ok(await p.isHidden('#hold')); assert.equal(await badge(), ''); assert.equal(await pipBtn(), ''); assert.equal(await p.evaluate(() => T.recs[0].track.readyState), 'ended');
   },
   async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input, [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);

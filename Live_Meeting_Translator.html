@@ -88,11 +88,19 @@ body.pip .row{display:block;padding:4px 0}
 body.pip .row:not(.live,:nth-last-child(2)) .ja{color:var(--sub);font-weight:400}
 body.pip .live{padding:8px 12px}
 body.pip .time{display:none}
-.badge{position:fixed;top:6px;right:8px;font-size:12px;font-weight:600;padding:2px 10px;border-radius:99px;background:var(--main);color:var(--onmain)}
+/* 小窓の右上：一時停止・再開のボタンと、一時停止中の印。字幕と重ならないよう、右側を空けておく */
+.ctl{position:fixed;top:6px;right:8px;display:grid;justify-items:end;gap:4px}
+.ctl button{width:34px;height:34px;padding:0;display:grid;place-items:center}
+.ctl button::before{content:"";width:4px;height:12px;border:solid currentColor;border-width:0 4px}
+.ctl button.on{background:var(--main);color:var(--onmain);border-color:var(--main)}
+.ctl button.on::before{width:12px;border:0;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
+.badge{font-size:12px;font-weight:600;line-height:18px;padding:0 8px;border-radius:99px;background:var(--tint);color:var(--main)}
+body.pip .log{padding-right:54px}
+body.pip:has(.badge:not([hidden])) .log{padding-right:108px}
 body.only .en{display:none}
 /* コンパクトモード（小窓だけ）：いまの発言、なければ直前の発言の訳だけを出す。長いときは末尾を、行の途中で切らずに見せる */
 body.slim{display:grid;align-content:center}
-body.slim .log{height:max(calc(var(--fs)*1.5),round(down,100vh - 12px,calc(var(--fs)*1.5)));padding:0 16px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+body.slim .log{height:max(calc(var(--fs)*1.5),round(down,100vh - 12px,calc(var(--fs)*1.5)));padding-block:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
 body.slim .log>*{flex:none}
 body.slim .en,body.slim .row:not(.live),body.slim .live.wait{display:none}
 body.slim .row:nth-last-child(2):not(:has(+.live:not([hidden],.wait))){display:block}
@@ -230,8 +238,11 @@ function setMode(m, ...status) {
 function showHold() { // 一時停止・再開のボタンと、小窓の「一時停止中」
   $('hold').hidden = mode !== 'run' && mode !== 'pause';
   $('hold').textContent = t(mode === 'pause' ? 'resume' : 'hold');
-  const b = pipWin?.document.querySelector('.badge');
-  if (b) { b.hidden = mode !== 'pause'; b.textContent = t('badge'); }
+  const c = pipWin?.document.querySelector('.ctl');
+  if (!c) return;
+  const [b, badge] = c.children, on = mode === 'pause';
+  b.hidden = $('hold').hidden; b.classList.toggle('on', on); b.title = b.ariaLabel = $('hold').textContent;
+  badge.hidden = !on; badge.textContent = t('badge');
 }
 function lockLangs(on) { for (const id of ['src', 'dst', 'swap']) $(id).disabled = on; }
 function setUi(k) {
@@ -510,7 +521,8 @@ async function changeLang(e) {
 
 /* ---------- ボタン ---------- */
 $('go').onclick = () => mode === 'run' || mode === 'pause' ? stop(session) : mode === 'prepare' ? prepare() : start();
-$('hold').onclick = () => session?.paused ? resume(session) : pause(session);
+function toggleHold() { if (session) (session.paused ? resume : pause)(session); }
+$('hold').onclick = toggleHold;
 for (const id of ['src', 'dst']) for (const k in LANGS) $(id).add(new Option('', k));
 if (LANGS[store.get('src')] && LANGS[store.get('dst')] && store.get('src') !== store.get('dst')) { src = store.get('src'); dst = store.get('dst'); }
 $('src').value = src; $('dst').value = dst;
@@ -550,7 +562,9 @@ async function openPip() {
   d.title = t('pipTitle'); d.documentElement.lang = ui; d.documentElement.translate = false; d.head.append(d.importNode($('css'), true));
   d.body.className = 'pip';
   const root = d.createElement('div'); root.className = 'log'; d.body.append(root);
-  const badge = d.createElement('div'); badge.className = 'badge'; d.body.append(badge); showHold();
+  const ctl = d.createElement('div'), hold = d.createElement('button'), badge = d.createElement('div');
+  ctl.className = 'ctl'; badge.className = 'badge'; ctl.append(hold, badge); d.body.append(ctl);
+  hold.onclick = toggleHold; showHold();
   const v = {root, els: [], live: null};
   views.push(v); applyFs(); applyOnly(); render(); root.scrollTop = root.scrollHeight;
   $('pip').textContent = t('pipClose');
