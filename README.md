@@ -40,7 +40,7 @@ Chrome says that you are sharing your screen, but only this page receives it. Th
 | Button | What it does |
 |---|---|
 | Options / Fold | While translating, the top panel shrinks to one line so that the captions get more space. Press "Options" to change languages, text size or settings. It returns to normal when you stop |
-| Pause / Resume | Stops the captions while keeping the screen share. What is said while paused cannot be recovered. The small window has the same button at the top right |
+| Pause / Resume | Stops the captions while keeping the screen share. What is said while paused cannot be recovered. The small window has the same button |
 | My microphone | Translates your own speech too. The icon is crossed out when off and filled in when on. See [Your microphone](#your-microphone) |
 | Translation only | Hides the original text, in the small window too. The saved text still contains both |
 | Compact mode | Shrinks the small window to a thin strip that shows only the translation of the current utterance (or the last one). Chrome does not allow the window to be transparent |
@@ -49,20 +49,26 @@ Chrome says that you are sharing your screen, but only this page receives it. Th
 | A− / A+ | Changes the text size |
 | Settings | Frequent terms and names, joining split sentences, appearance (same as the PC, light or dark), and keyboard shortcuts |
 
+### Reading the captions and the small window
+
+- The bar on the left and the name tell speakers apart: **green for the others, blue for you**. On the main page, the time and the direction (such as `EN → JA`) are shown above each line. "Other" means everything heard from the meeting; individual speakers are not separated.
+- The small window always shows only the microphone state, at the top right. Move the mouse over the window to show the buttons for text size, translation only, compact mode and pause. Press the microphone icon to turn it on or off.
+- The first time you use the microphone, the permission prompt appears on the main page.
+- In compact mode, your latest translation is shown under the other person's while the microphone is on. If the window is not tall enough, it is shown for 15 seconds only. Make the window taller to keep it visible.
+
 ### Your microphone
 
 Press "My microphone" to turn it on. Your speech is then translated too, shown with a "You" label, and included in the saved text.
 
 - **It is always off at first.** The tool does not remember that you turned it on, so it is off again each time you stop or open the page. Pausing keeps it on.
 - **Your voice is captured even while you are muted in Teams.** Words you say to yourself, or people near you, may be captured too. Turn it off when you do not need it.
-- The microphone is open only while translation is running. Pausing, stopping or turning it off closes it. While it is on, the small window shows "Mic on".
+- The microphone is open only while translation is running. Pausing, stopping or turning it off closes it. While it is on, the microphone icon in the small window is filled in.
 - In the one-line view while translating, the note about muting disappears after 10 seconds, and the microphone icon with "On" remains.
 - The tool assumes that you speak the target language (such as Japanese) and translates it into the meeting language. If you speak the meeting language, change "I speak" next to the button (in the one-line view, only the language list is shown, once the microphone is on). You can change it while translating. Only the chosen language is recognized.
 - The first time, you need to allow the microphone and download the data for your language. You may have to press the button twice. Do this before the meeting.
 - **Push to talk**: tick this (under "Options" in the one-line view) and turn the microphone on, and your voice is captured only while you hold "Hold to talk" or the `V` key. While you are not holding it, the microphone stays open but no sound is received. It keeps listening for 0.3 seconds after you let go, so that your last word is not cut off.
   - Example: stay muted in Teams, say it in your own language, then read the translation aloud in the meeting.
   - The key does not work while you are using Teams, so "Hold to talk" in the small window is the reliable way.
-  - Compact mode does not show your own speech, so turn it off when you want to read the translation.
 - Use earphones. With speakers, the microphone picks up the other people and their words may appear twice.
 - Two speech recognizers run at the same time, so the PC works harder. If your PC cannot do this, the microphone turns itself off and the meeting captions continue.
 - The translation is not sent or read aloud to the other people.

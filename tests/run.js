@@ -3,7 +3,6 @@
 const {chromium} = require('playwright'), path = require('path'), assert = require('assert'), fs = require('fs'), os = require('os');
 const url = 'file://' + path.resolve(__dirname, '../Live_Meeting_Translator.html');
 const mock = o => {
-  try { if (!o.en) localStorage.ui ??= 'ja'; } catch {} // 多くのテストは日本語表示で確かめる。en: true は初期状態（英語）
   // 本物と同じく、ダウンロードの開始にはクリックが要り、1 回のクリックで 1 つしか始められない
   let click = false; addEventListener('click', () => { click = true; }, true);
   const gesture = () => { if (!click) throw new DOMException('Requires handling a user gesture', 'NotAllowedError'); click = false; };
@@ -29,12 +28,12 @@ const mock = o => {
     const c = new AudioContext(), d = c.createMediaStreamDestination(), s = c.createOscillator(); s.connect(d); s.start(); return d.stream;
   };
 };
-// 開き直して、記憶した設定で開くかを見る。Chrome は再読み込み直後に保存データを空と返すことがまれにあり、
-// その場合も次に開けば戻る（起動時に上書きしないこと）。保存されていなければ、何度開いても合わずに失敗する。
+// 開き直して、記憶した設定で開くかを見る
 const reopen = async (p, ok) => {
-  for (let i = 0; i < 5; i++) { await p.reload(); await p.waitForSelector('#go:enabled'); if (await p.evaluate(ok)) return; }
+  await p.reload(); await p.waitForSelector('#go:enabled'); if (await p.evaluate(ok)) return;
   assert.fail('設定が記憶されていない: ' + await p.evaluate(() => JSON.stringify({...localStorage})));
 };
+// 多くのテストは日本語表示で確かめる（en: true は初期状態の英語）。開いた直後に保存データに触れると、まれに空になるので、画面が出てから切り替える
 const cases = {
   async '確定と途中の表示・順番'(p) {
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
@@ -156,8 +155,8 @@ const cases = {
     const badge = () => p.evaluate(() => { const b = documentPictureInPicture.window.document.querySelector('.badge'); return b.getClientRects().length ? b.textContent : ''; });
     assert.equal(await badge(), '');
     // 小窓のボタンでも止めて再開でき、字幕と重ならない。始まる前は出ない
-    const pipBtn = () => p.evaluate(() => { const b = documentPictureInPicture.window.document.querySelector('.ctl button'); return b.getClientRects().length ? b.ariaLabel : ''; });
-    const pipClick = () => p.evaluate(() => documentPictureInPicture.window.document.querySelector('.ctl button').click());
+    const pipBtn = () => p.evaluate(() => { const b = documentPictureInPicture.window.document.querySelector('.ctl .hold'); return b.getClientRects().length ? b.ariaLabel : ''; });
+    const pipClick = () => p.evaluate(() => documentPictureInPicture.window.document.querySelector('.ctl .hold').click());
     assert.equal(await pipBtn(), '一時停止'); await pipClick(); await mode('pause'); await p.waitForFunction(() => session.idle); assert.equal(await pipBtn(), '再開');
     const clear = () => p.evaluate(() => { const d = documentPictureInPicture.window.document, l = d.querySelector('.log'); return l.getBoundingClientRect().right - parseFloat(getComputedStyle(l).paddingRight) <= d.querySelector('.ctl').getBoundingClientRect().left; });
     assert.ok(await clear()); await pipClick(); await mode('run'); assert.ok(await clear()); assert.equal(await n(), 2);
@@ -363,18 +362,18 @@ const cases = {
     // 初めはオフ。オンにするまでマイクに触れない
     assert.equal(await p.textContent('#mic'), '自分のマイク：オフ'); assert.ok(await p.isHidden('#micNote'));
     await p.click('#go'); await rec('en-US'); await p.waitForTimeout(100); assert.deepEqual(await get(() => [T.ask, T.recs.length]), [0, 1]); assert.match(await p.textContent('#sMic'), /オフ/);
-    await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.ctl')); const pipMic = () => get(() => { const b = documentPictureInPicture.window.document.querySelector('.badge.mic'); return b.getClientRects().length ? b.textContent : ''; }); assert.equal(await pipMic(), '');
+    await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.ctl')); const pipMic = () => get(() => { const b = documentPictureInPicture.window.document.querySelector('.ctl .mic'); return b.getClientRects().length && b.ariaPressed === 'true' ? 'マイクオン' : ''; }); assert.equal(await pipMic(), '');
     assert.ok(await p.isVisible('#mic .cut')); // オフは斜線入り
     // オン：自分の日本語を、会議の言語に訳す。相手の字幕と混ざらない
     await p.click('#mic'); await rec('ja-JP'); assert.equal(await p.textContent('#mic'), '自分のマイク：オン'); assert.ok(await p.isHidden('#mic .cut')); assert.ok(await p.isVisible('#micNote')); assert.equal(await pipMic(), 'マイクオン'); assert.match(await p.textContent('#sMic'), /動作中/); assert.ok(await get(() => T.recs.every(r => r.processLocally)));
     await say('en-US', [['We should move the', true]]); await say('ja-JP', [['はい。', true]]); await say('en-US', [['release', false]]); await say('ja-JP', [['確認し', false]]);
     await p.waitForFunction(() => live.ja === 'JA:release' && me.live.ja === 'ja>en:確認し'); assert.deepEqual(await p.$$eval('.live', e => e.map(x => [x.hidden, x.querySelector('.ja').textContent])), [[false, 'JA:release'], [false, 'ja>en:確認し']]);
     await say('en-US', [['release.', true]]); await say('ja-JP', [['確認します', true]]); assert.deepEqual(await all(), ['JA:We should move the release.', '自:ja>en:はい。', '自:ja>en:確認します']); // 間に相づちが入っても、相手の文はつながる
-    assert.deepEqual(await get(() => [document, documentPictureInPicture.window.document].map(d => [d.querySelectorAll('.row.me:not(.live)').length, d.querySelector('.row.last .ja').textContent, getComputedStyle(d.querySelector('.row.me .ja'), '::before').content])), [[2, 'JA:We should move the release.', '"自分"'], [2, 'JA:We should move the release.', '"自分"']]);
-    await p.click('#slim'); assert.deepEqual(await get(() => [...documentPictureInPicture.window.document.querySelectorAll('.ja')].filter(e => e.getClientRects().length).map(e => e.textContent)), ['JA:We should move the release.']); await p.click('#slim'); // コンパクトモードは相手の発言だけ
+    assert.deepEqual(await get(() => [document, documentPictureInPicture.window.document].map(d => [d.querySelectorAll('.row.me:not(.live)').length, d.querySelector('.row.last .ja').textContent, getComputedStyle(d.querySelector(d === document ? '.row.me .who' : '.row.me .ja'), '::before').content])), [[2, 'JA:We should move the release.', '"自分"'], [2, 'JA:We should move the release.', '"自分"']]);
+    await p.click('#slim'); assert.deepEqual(await get(() => [...documentPictureInPicture.window.document.querySelectorAll('.ja')].filter(e => e.getClientRects().length).map(e => e.textContent)), ['JA:We should move the release.', 'ja>en:確認します']); await p.click('#slim'); // コンパクトモードでも、自分の最新の訳を出す
     const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save').then(() => p.click('#saveYes'))]); const f = fs.readFileSync(await d.path(), 'utf8'); assert.match(f, /\] 自分\r\nja>en:確認します\r\n確認します/); assert.match(f, /\d\]\r\nJA:We should/);
     // 一時停止・停止で閉じ、再開でまた開く。オフにしても会議の字幕は続く
-    await p.click('#hold'); assert.equal(await mics(), 'ended'); assert.equal(await pipMic(), ''); await p.click('#hold'); await rec('ja-JP'); await p.waitForFunction(() => me); assert.equal(await mics(), 'ended,live');
+    await p.click('#hold'); assert.equal(await mics(), 'ended'); await p.click('#hold'); await rec('ja-JP'); await p.waitForFunction(() => me); assert.equal(await mics(), 'ended,live');
     await say('ja-JP', [['言いかけ', false]]); await p.keyboard.press('m'); assert.equal(await mics(), 'ended,ended'); await all(); assert.equal((await all()).at(-1), '自:ja>en:言いかけ'); assert.equal(await get(() => document.body.dataset.mode), 'run'); await say('en-US', [['Go on.', true]]); assert.equal((await all()).at(-1), 'JA:Go on.');
     // 言語を切り替えると、マイクも合わせて変わる。消去すると、遅れた結果も出ない
     await p.keyboard.press('m'); await p.waitForFunction(() => me); await p.selectOption('#src', 'fr'); await rec('fr-FR'); await p.waitForFunction(() => me?.conf.langs.join() === 'ja,fr'); await rec('ja-JP'); await say('ja-JP', [['了解です', true]]); assert.equal((await all()).at(-1), '自:ja>fr:了解です');
@@ -389,7 +388,7 @@ const cases = {
     // 開き直すと必ずオフ。話す言語だけ覚えている
     await reopen(p, () => micAs === 'src'); assert.equal(await get(() => micOn), false); assert.equal(await get(() => T.ask), 0);
   }],
-  async '自分が話す言語の選択肢'(p) {
+  '自分が話す言語の選択肢': [{profile: true}, async p => {
     const opts = () => p.$$eval('#micAs option', e => e.map(x => x.textContent));
     assert.ok(await p.isVisible('#micAs')); // 「設定」を開かなくても選べる
     assert.deepEqual(await opts(), ['日本語', '英語']); // 翻訳先、会議の順
@@ -398,14 +397,14 @@ const cases = {
     await p.click('#swap'); assert.deepEqual(await opts(), ['フランス語', '日本語']);
     await reopen(p, () => src === 'ja'); assert.deepEqual(await opts(), ['フランス語', '日本語']);
     for (const k of ['ja', 'en']) { await p.evaluate(k => setUi(k), k); assert.doesNotMatch(await p.evaluate(() => document.documentElement.textContent.replace(document.querySelector('script').textContent, '')), /\[object|undefined/); }
-  },
-  async '言語を入れ替えても自分が話す言語は変わらない'(p) {
+  }],
+  '言語を入れ替えても自分が話す言語は変わらない': [{profile: true}, async p => {
     const me1 = () => p.$eval('#micAs', e => e.selectedOptions[0].textContent);
     assert.equal(await me1(), '日本語'); await p.click('#swap'); assert.equal(await me1(), '日本語'); await p.click('#swap'); assert.equal(await me1(), '日本語');
     await p.selectOption('#micAs', 'src'); assert.equal(await me1(), '英語'); await p.click('#swap'); assert.equal(await me1(), '英語');
     await reopen(p, () => src === 'ja'); assert.equal(await me1(), '英語');
     await p.selectOption('#src', 'fr'); assert.equal(await me1(), '英語'); // 英語は翻訳先として残っている
-  },
+  }],
   async 'マイクの通知と無音の警告が消し合わない'(p) {
     const text = () => p.textContent('#msg'), has = x => p.waitForFunction(x => document.getElementById('msg').textContent.includes(x), x);
     await p.click('#go'); await p.waitForFunction(() => session?.rec.running);
@@ -434,7 +433,38 @@ const cases = {
     await p.click('#hold'); assert.ok(await p.isHidden('#src')); assert.equal(await p.textContent('#hold'), '再開'); await p.evaluate(() => setMsg('silent')); assert.ok(await p.isVisible('#msg'));
     await p.click('#go'); assert.deepEqual(await vis([...all, '#more']), all); await p.evaluate(() => setMsg()); assert.equal(await h(), h0);
   }],
-  async '押している間だけ聞く'(p) {
+  async '相手と自分の色分け'(p) {
+    await p.click('#mic'); await p.click('#go'); await p.waitForFunction(() => me?.rec.running && session.rec.running);
+    await p.evaluate(() => { session.rec.emit([['Can you?', true], ['and', false]]); me.rec.emit([['できます。', true], ['では', false]]); }); await p.waitForFunction(() => rows.length === 2 && rows.every(x => x.done) && live.ja && me.live.ja);
+    await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.row.me'));
+    const look = () => p.evaluate(() => [...document.querySelectorAll('#log .row')].map(e => [getComputedStyle(e.querySelector('.who'), '::before').content, e.querySelector('.dir').textContent, e.classList.contains('live')].join()));
+    assert.deepEqual(await look(), ['"相手",EN → JA,false', '"自分",JA → EN,false', '"相手",EN → JA,true', '"自分",JA → EN,true']);
+    for (const th of ['light', 'dark']) { await p.evaluate(th => { theme = th; applyTheme(); }, th);
+      const c = await p.evaluate(() => [document, documentPictureInPicture.window.document].map(d => [...d.querySelectorAll('.row')].map(e => d.defaultView.getComputedStyle(e).borderLeftColor))); for (const x of c) { assert.equal(x[0], x[2]); assert.equal(x[1], x[3]); assert.notEqual(x[0], x[1]); } assert.deepEqual(c[0], c[1]); }
+    const names = () => p.evaluate(() => { const d = documentPictureInPicture.window.document; return [...d.querySelectorAll('.row:not(.live) .ja')].map(e => d.defaultView.getComputedStyle(e, '::before').content); }); assert.deepEqual(await names(), ['"相手"', '"自分"']);
+    await p.click('#ui'); assert.deepEqual(await names(), ['"Other"', '"You"']); assert.match((await look())[1], /^"You"/);
+  },
+  '小窓の操作ボタンと自分の訳': [{}, async p => {
+    const W = f => p.evaluate(f), hit = k => p.evaluate(k => documentPictureInPicture.window.document.querySelector('.ctl .' + k).click(), k);
+    await p.click('#go'); await p.waitForFunction(() => session?.rec.running); await p.click('#pip'); await p.waitForFunction(() => pip?.mic);
+    // マイクの状態だけがいつも見え、ほかは隠れている
+    assert.deepEqual(await W(() => [pipWin.getComputedStyle(pip.only.parentNode).opacity, pipWin.getComputedStyle(pip.mic).opacity, pip.mic.ariaPressed, pip.mic.ariaLabel]), ['0', '1', 'false', '自分のマイク：オフ']);
+    await W(() => pip.plus.focus({focusVisible: true})); await p.waitForFunction(() => pipWin.getComputedStyle(pip.only.parentNode).opacity === '1'); await W(() => pip.plus.blur()); // キーで選ぶと出る
+    const f0 = await W(() => fs); await hit('plus'); assert.equal(await W(() => fs), f0 + 2); await hit('minus'); assert.equal(await W(() => fs), f0);
+    await hit('only'); assert.deepEqual(await W(() => [only, pip.only.ariaPressed]), [true, 'true']); await hit('only'); assert.equal(await W(() => pip.only.ariaPressed), 'false');
+    await hit('mic'); await p.waitForFunction(() => me?.rec.running); assert.deepEqual(await W(() => [pip.mic.ariaPressed, pip.mic.ariaLabel]), ['true', '自分のマイク：オン']);
+    await hit('slim'); assert.deepEqual(await W(() => [slim, pip.slim.ariaPressed]), [true, 'true']);
+    // コンパクトモード：相手の下に、自分の最新の訳。話している途中の訳も出る
+    const seen = () => W(() => [...pipWin.document.querySelectorAll('.ja')].filter(e => e.getClientRects().length).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(e => e.textContent)), high = h => p.evaluate(h => { Object.defineProperty(pipWin, 'innerHeight', {value: h, configurable: true}); showTight(); }, h);
+    await high(132); await W(() => { me.rec.emit([['確認します。', true]]); session.rec.emit([['Thanks.', true]]); }); await p.waitForFunction(() => rows.length === 2 && rows.every(x => x.done)); assert.deepEqual(await seen(), ['JA:Thanks.', 'ja>en:確認します。']);
+    await W(() => me.rec.emit([['金曜までに', false]])); await p.waitForFunction(() => me.live.ja); assert.deepEqual(await seen(), ['JA:Thanks.', 'ja>en:金曜までに']);
+    // 高さが足りないと、しばらくして相手だけに戻る。次に話せばまた出る
+    await high(72); assert.equal((await seen()).length, 2); await W(() => { pipWin.document.body.classList.remove('fresh'); }); assert.deepEqual(await seen(), ['JA:Thanks.']); await W(() => me.rec.emit([['出します。', true]])); await p.waitForFunction(() => rows.at(-1).done); assert.deepEqual(await seen(), ['JA:Thanks.', 'ja>en:出します。']);
+    // マイクをオフにすると相手だけ。一時停止中は、再開のボタンがいつも見える
+    await high(132); await hit('mic'); assert.deepEqual(await seen(), ['JA:Thanks.']); await hit('hold'); await p.waitForFunction(() => pipWin.getComputedStyle(pip.hold.parentNode).opacity === '1'); assert.equal(await W(() => pipWin.getComputedStyle(pip.only).visibility), 'hidden'); assert.equal(await W(() => pipWin.getComputedStyle(pip.hold).visibility), 'visible');
+    await p.click('#ui'); assert.equal(await W(() => pip.only.textContent), 'Translation only');
+  }],
+  '押している間だけ聞く': [{profile: true}, async p => {
     const st = () => p.evaluate(() => [me.track.enabled, !!talking]), hears = x => p.waitForFunction(x => me?.track.enabled === x, x), tk = p.locator('#talk');
     assert.ok(!await p.isChecked('#ptt')); await p.check('#ptt'); await p.click('#mic'); assert.ok(await tk.isHidden()); await p.click('#go'); await p.waitForFunction(() => me?.rec.running);
     assert.deepEqual(await st(), [false, false]); assert.match(await p.textContent('#micNote'), /V キー/); assert.match(await p.textContent('#sMic'), /準備完了|待機/);
@@ -451,7 +481,6 @@ const cases = {
     await tk.focus(); await p.keyboard.down(' '); assert.deepEqual(await st(), [true, true]); await p.keyboard.up(' '); await hears(false);
     // 小窓のボタンと V キー。小窓で押したとき、本体が選ばれなくなっても続く
     await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.talk')); const pip = (type, sel, C, o) => p.evaluate(([type, sel, C, o]) => { const w = documentPictureInPicture.window; w.document.querySelector(sel).dispatchEvent(new w[C](type, {bubbles: true, view: w, ...o})); }, [type, sel, C, o]);
-    assert.ok(await p.evaluate(() => documentPictureInPicture.window.document.querySelector('.badge.mic').hidden));
     await pip('pointerdown', '.talk', 'PointerEvent', {button: 0}); await p.evaluate(() => window.dispatchEvent(new Event('blur'))); assert.deepEqual(await st(), [true, true]); await pip('pointerup', '.talk', 'PointerEvent', {}); await hears(false);
     await pip('keydown', '.log', 'KeyboardEvent', {key: 'v'}); assert.deepEqual(await st(), [true, true]); await pip('keyup', '.log', 'KeyboardEvent', {key: 'V'}); await hears(false);
     await pip('keydown', '.log', 'KeyboardEvent', {key: 'v'}); await p.click('#pip'); await hears(false); // 押したまま小窓が閉じた
@@ -464,7 +493,7 @@ const cases = {
     // 途中で切り替えると、すぐ変わる。選んだことは覚え、マイクはオフに戻る
     await p.uncheck('#ptt'); assert.deepEqual(await st(), [true, false]); assert.ok(await tk.isHidden()); await p.check('#ptt'); assert.deepEqual(await st(), [false, false]);
     await reopen(p, () => ptt); assert.ok(await p.isChecked('#ptt')); assert.equal(await p.evaluate(() => micOn), false);
-  },
+  }],
   'マイクをオフにした直後の保存': [{}, async p => {
     p.on('dialog', d => d.accept());
     await p.click('#mic'); await p.click('#go'); await p.waitForFunction(() => me?.rec.running && session.rec.running);
@@ -671,7 +700,7 @@ const cases = {
       // 設定の記憶は、実際の使い方と同じ通常のプロファイルで確かめる
       dir = opt.profile && fs.mkdtempSync(path.join(os.tmpdir(), 'lmt-')), ctx = dir ? await chromium.launchPersistentContext(dir, launch) : await b.newContext(), p = await ctx.newPage(), errs = [];
     p.setDefaultTimeout(5000); p.on('pageerror', e => errs.push(e.message));
-    try { await p.addInitScript(mock, opt); await p.goto(url); await p.waitForFunction(() => !/確認中|Checking/.test(document.getElementById('go').textContent)); if (!opt.join) await p.evaluate(() => { joinOn = false; }); if (!opt.mini) await p.evaluate(() => { full = true; showMini(); }); await fn(p, ctx); assert.deepEqual(errs, []); console.log('OK  ' + name); }
+    try { await p.addInitScript(mock, opt); await p.goto(url); await p.waitForFunction(() => !/確認中|Checking/.test(document.getElementById('go').textContent)); if (!opt.en) await p.evaluate(() => { localStorage.setItem('ui', 'ja'); setUi('ja'); }); if (!opt.join) await p.evaluate(() => { joinOn = false; }); if (!opt.mini) await p.evaluate(() => { full = true; showMini(); }); await fn(p, ctx); assert.deepEqual(errs, []); console.log('OK  ' + name); }
     catch (e) { ng++; console.log('NG  ' + name + '\n    ' + e.message); }
     await ctx.close(); if (dir) fs.rmSync(dir, {recursive: true, force: true});
   }

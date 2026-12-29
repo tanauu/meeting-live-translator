@@ -9,7 +9,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Live Meeting Translator</title>
 <style id="css">
-:root{color-scheme:light dark;--bg:light-dark(#e9eff0,#0e1617);--card:light-dark(#fff,#172224);--sunk:light-dark(#f3f7f7,#111b1c);--fg:light-dark(#142224,#e8f0f0);--sub:light-dark(#4f6366,#9db2b4);--line:light-dark(#cfdadb,#2c3c3e);--main:light-dark(#0b6670,#74d3d6);--onmain:light-dark(#fff,#0c1a1b);--tint:light-dark(#e2f2f2,#173336);--stop:light-dark(#b0322a,#ffb0a6);--warn:light-dark(#7d4600,#ffc985);--warnbg:light-dark(#fff3df,#33270f);--fs:20px}
+:root{color-scheme:light dark;--bg:light-dark(#e9eff0,#0e1617);--card:light-dark(#fff,#172224);--sunk:light-dark(#f3f7f7,#111b1c);--fg:light-dark(#142224,#e8f0f0);--sub:light-dark(#4f6366,#9db2b4);--line:light-dark(#cfdadb,#2c3c3e);--main:light-dark(#0b6670,#74d3d6);--onmain:light-dark(#fff,#0c1a1b);--tint:light-dark(#e2f2f2,#173336);--stop:light-dark(#b0322a,#ffb0a6);--warn:light-dark(#7d4600,#ffc985);--warnbg:light-dark(#fff3df,#33270f);--them:light-dark(#17703f,#6fd79c);--mine:light-dark(#1f5fbf,#8ab6ff);--fs:20px}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;line-height:1.5}
@@ -86,18 +86,18 @@ body.mini #msg{order:8;flex:1 1 100%}
 .log{flex:1;overflow-y:auto;padding:14px 18px;scrollbar-width:thin}
 .log:focus-visible{outline-offset:-2px}
 .older{display:block;margin:0 auto 8px}
-.row{display:grid;grid-template-columns:64px 1fr;column-gap:12px;padding:8px 0}
-.row>*{grid-column:2}
-.row .time{grid-column:1;grid-row:1/3;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums;padding-top:calc(var(--fs)*.75 - 9px)}
+/* 発言：左のバーの色で相手（緑）と自分（青）を分ける。色だけに頼らず、名前も出す */
+.row{--c:var(--them);border-left:3px solid var(--c);padding:2px 0 2px 13px;margin:0 0 14px}
+.row.me{--c:var(--mine)}
+.head{display:flex;gap:10px;align-items:center;font-size:12px;line-height:18px;color:var(--sub);font-variant-numeric:tabular-nums}
+.who{color:var(--c);font-weight:650}
+.who::before{content:var(--t-them)}
+.me .who::before{content:var(--t-me)}
 .ja{font-size:var(--fs);font-weight:600;overflow-wrap:anywhere;text-wrap:pretty}
 .en{font-size:max(12px,calc(var(--fs)*.7));color:var(--sub);overflow-wrap:anywhere}
-.live{background:var(--tint);border-radius:12px;padding:10px 12px 10px 0;margin-top:4px}
-.live .ja{color:var(--main);min-height:1.5em}
-.live .time{justify-self:center;align-self:start;padding:0;margin-top:calc(var(--fs)*.75 - 5px);width:10px;height:10px;border-radius:50%;background:var(--main)}
-.row.me .ja::before{content:var(--me);display:inline-block;vertical-align:middle;margin-right:8px;font-size:12px;font-weight:600;line-height:18px;padding:0 8px;border-radius:99px;border:1px solid currentColor;color:var(--sub)}
-.row.me:not(.live) .ja{font-weight:400}
-.live.me{background:none;border:1px dashed var(--line)}
-.live.me .ja{color:var(--fg)}
+.live{background:color-mix(in srgb,var(--c) 9%,transparent);border-radius:0 10px 10px 0;padding:8px 12px 8px 13px}
+.live .ja{color:var(--c);min-height:1.5em}
+.live .time{order:-1;width:8px;height:8px;border-radius:50%;background:var(--c)}
 .empty{color:var(--sub);font-size:15px}
 .steps{list-style:none;margin:0;padding:10px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:22px;counter-reset:n}
 .steps li{counter-increment:n}
@@ -128,33 +128,43 @@ dialog button{min-height:40px;padding:6px 18px}
 .live .time{animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.35}}
 }
-@media (max-width:640px){.app{padding:10px 12px;height:auto;min-height:100vh}.foot{position:sticky;bottom:0;background:var(--bg);padding:6px 4px}.panel .log{max-height:65vh}.view{border:0;padding:0;margin:0}.panel h2{flex:1 1 100%}button.quiet{padding:6px 8px}#go{flex:1 1 100%}.row{grid-template-columns:1fr}.row>*,.row .time{grid-column:1;grid-row:auto;padding-top:0}.live{padding:10px 12px}.live .time{justify-self:start;margin:0 0 4px}}
+@media (max-width:640px){.app{padding:10px 12px;height:auto;min-height:100vh}.foot{position:sticky;bottom:0;background:var(--bg);padding:6px 4px}.panel .log{max-height:65vh}.view{border:0;padding:0;margin:0}.panel h2{flex:1 1 100%}button.quiet{padding:6px 8px}#go{flex:1 1 100%}}
 /* 小窓：いま話している発言と直前の発言を目立たせる */
 body.pip{height:100vh;overflow:hidden;background:var(--card)}
 body.pip .log{height:100vh;padding:10px 16px}
-body.pip .row{display:block;padding:4px 0}
-body.pip .row:not(.live,.last) .ja{color:var(--sub);font-weight:400}
-body.pip .live{padding:8px 12px}
-body.pip .time{display:none}
-/* 小窓の右上：一時停止・再開のボタンと、一時停止中の印。字幕と重ならないよう、右側を空けておく */
+body.pip .row{padding:1px 0 1px 10px;margin:0 0 8px}
+body.pip .row:not(.live,.last,.mylast) .ja{color:var(--sub);font-weight:400}
+body.pip .live{padding:6px 10px}
+/* 小窓では行数を減らさないように、時刻と向きを省き、名前は訳文の前に置く */
+body.pip .head{display:none}
+body.pip .ja::before{content:var(--t-them);display:inline-block;vertical-align:middle;margin-right:8px;font-size:12px;font-weight:600;line-height:18px;padding:0 7px;border-radius:99px;border:1px solid currentColor;color:var(--c)}
+body.pip .me .ja::before{content:var(--t-me)}
+/* 小窓の右上：マイクの状態はいつも出し、ほかの操作はマウスを乗せたとき（とキーで選んだとき）だけ出す。
+   字幕と重ならないよう、右側を空けておく。.tools は字幕の上に重ねる */
 .ctl{position:fixed;top:6px;right:8px;display:grid;justify-items:end;gap:4px}
-.ctl button{width:34px;height:34px;padding:0;display:grid;place-items:center}
-.ctl button::before{content:"";width:4px;height:12px;border:solid currentColor;border-width:0 4px}
-.ctl button.on{background:var(--main);color:var(--onmain);border-color:var(--main)}
-.ctl button.on::before{width:12px;border:0;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
+.line{position:relative}
+.tools{position:absolute;right:100%;top:0;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;width:max-content;max-width:calc(100vw - 56px);padding-right:4px;opacity:0;transition:opacity .12s}
+body.pip:hover .tools,.tools:has(:focus-visible){opacity:1;background:var(--card)}
+@media (hover:none){.tools{opacity:1}}
+body.held .tools{opacity:1}
+body.held:not(:hover) .tools:not(:has(:focus-visible))>:not(.hold){visibility:hidden} /* 一時停止中は、再開のボタンを出しておく */
+.ctl .line button{min-width:34px;height:34px;padding:0 9px;display:grid;place-items:center;font-size:13px}
+.ctl .hold::before{content:"";width:4px;height:12px;border:solid currentColor;border-width:0 4px}
+.ctl .hold.on{background:var(--main);color:var(--onmain);border-color:var(--main)}
+.ctl .hold.on::before{width:12px;border:0;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
+.ctl .line .mic{padding:0 6px}
 .badge{font-size:12px;font-weight:600;line-height:18px;padding:0 8px;border-radius:99px;background:var(--tint);color:var(--main)}
-.badge.mic{background:none;border:1px solid var(--line);color:var(--sub)}
 .badge.end{background:var(--warnbg);color:var(--warn)}
 body.pip .log{padding-right:54px}
 .mybox{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px 12px;align-items:center;margin-left:auto}
 .mybox select{margin-left:4px}
 /* オフは斜線入り、オンは塗りつぶしのマイク */
 #mic{display:inline-flex;align-items:center;gap:6px}
-#mic svg{width:20px;height:20px;flex:none}
-#mic[aria-pressed=false] svg{color:var(--sub)}
+.mic svg{width:20px;height:20px;flex:none}
+.mic[aria-pressed=false] svg{color:var(--sub)}
 #mic[aria-pressed=true]{font-weight:600}
-#mic[aria-pressed=true] rect{fill:currentColor}
-#mic[aria-pressed=true] .cut{display:none}
+.mic[aria-pressed=true] rect{fill:currentColor}
+.mic[aria-pressed=true] .cut{display:none}
 /* 押している間だけ聞くボタン（本体と小窓） */
 .talk{touch-action:none;user-select:none;min-width:8.5em;font-weight:600}
 .talk.on,.talk.on:hover:enabled{background:var(--main);color:var(--onmain);border-color:var(--main)}
@@ -168,9 +178,14 @@ body.only .en{display:none}
 body.slim{display:grid;align-content:center}
 body.slim .log{height:max(calc(var(--fs)*1.5),round(down,100vh - 12px,calc(var(--fs)*1.5)));padding-block:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
 body.slim .log>*{flex:none}
-body.slim .en,body.slim .row:not(.live),body.slim .live.wait,body.slim .row.me{display:none}
+body.slim .en,body.slim .row:not(.live),body.slim .live.wait{display:none}
 body.slim .log:not(:has(.live:not(.me,.wait,[hidden]))) .row.last{display:block}
-body.slim .row{padding:0;margin:0;background:none}
+body.slim .row{padding:0 0 0 10px;margin:0;background:none;border-radius:0}
+body.slim .row:not(.me) .ja::before{content:none} /* 名前が付くのは自分だけにして、幅を空ける */
+/* マイクがオンなら、相手の下に自分の最新の訳も出す。2 つ分の高さがなければ（tight）、訳が出てからしばらく（fresh）だけ出す */
+body.slim .me{order:1}
+body.slim.mine .log:not(:has(.live.me:not(.wait,[hidden]))) .row.mylast{display:block}
+body.slim.tight:not(.fresh) .row.me{display:none!important}
 </style>
 </head>
 <body>
@@ -189,7 +204,7 @@ body.slim .row{padding:0;margin:0;background:none}
       <button id="hold" hidden></button>
       <button id="go" disabled>Checking…</button>
     </div>
-    <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span><div class="mybox"><label><span data-t="micAs">I speak</span> <select id="micAs"><option value="dst"></option><option value="src"></option></select></label><label><input type="checkbox" id="ptt"> <span data-t="ptt">Push to talk</span></label><button id="mic" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.500 21h7"/><path class="cut" d="M4 3l16 18"/></svg><span id="micText"></span></button><button id="talk" class="talk" hidden></button></div><span id="micNote" hidden></span></div>
+    <div class="status"><div id="bars" aria-hidden="true"></div><meter id="lv" min="0" max="1" data-a="level" aria-label="Volume" hidden></meter><span id="st" role="status"></span><div class="mybox"><label><span data-t="micAs">I speak</span> <select id="micAs"><option value="dst"></option><option value="src"></option></select></label><label><input type="checkbox" id="ptt"> <span data-t="ptt">Push to talk</span></label><button id="mic" class="mic" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.500 21h7"/><path class="cut" d="M4 3l16 18"/></svg><span id="micText"></span></button><button id="talk" class="talk" hidden></button></div><span id="micNote" hidden></span></div>
     <div id="msg" role="alert" hidden></div>
     <button id="more" class="quiet" aria-expanded="false"></button>
     <details class="settings">
@@ -229,7 +244,7 @@ body.slim .row{padding:0;margin:0;background:none}
 </main>
 <script>
 'use strict';
-const VERSION = '1.9.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.10.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -244,9 +259,9 @@ let local = {opt: null}, need = null; // need: ダウンロードが要るもの
 /* ---------- 画面の文言（英語・日本語） ---------- */
 const TX = {
   en: {
-    mic: on => `My microphone: ${on ? 'on' : 'off'}`, micBusy: 'Preparing the microphone…', onOff: on => on ? 'On' : 'Off', micBadge: 'Mic on', ptt: 'Push to talk', talk: 'Hold to talk', talking: 'Listening…',
+    mic: on => `My microphone: ${on ? 'on' : 'off'}`, micBusy: 'Preparing the microphone…', onOff: on => on ? 'On' : 'Off', ptt: 'Push to talk', talk: 'Hold to talk', talking: 'Listening…',
     more: 'Options', less: 'Fold',
-    pttNote: key => `Your voice is captured only while you hold "Hold to talk"${key ? ' or the V key' : ''}, even while you are muted in Teams.${key ? ' The key works only while this page or the small window is selected.' : ''}`, me: 'You', micAs: 'I speak', sMic: x => `Microphone: ${x}`,
+    pttNote: key => `Your voice is captured only while you hold "Hold to talk"${key ? ' or the V key' : ''}, even while you are muted in Teams.${key ? ' The key works only while this page or the small window is selected.' : ''}`, me: 'You', them: 'Other', micAs: 'I speak', sMic: x => `Microphone: ${x}`,
     micNote: 'Your voice is captured even while you are muted in Teams. Turn this off when you do not need it.',
     micNext: 'Translation is ready. Press the microphone button once more to download the speech recognition data.', micAgain: 'The microphone was turned off, because data for your language is needed. Press the microphone button again.',
     micDenied: 'The microphone is not allowed. Allow it with the icon in the address bar and in Windows privacy settings, then press the button again.', micNone: 'No microphone was found.', micLost: 'The microphone was disconnected, so it was turned off.',
@@ -288,9 +303,9 @@ const TX = {
     switchFail: e => `Could not switch languages: ${e}`, confirmClear: 'Clear all captions on screen?', checkFail: e => `Something went wrong while checking: ${e}`
   },
   ja: {
-    mic: on => `自分のマイク：${on ? 'オン' : 'オフ'}`, micBusy: 'マイクを準備中…', onOff: on => on ? 'オン' : 'オフ', micBadge: 'マイクオン', ptt: '押している間だけ聞く', talk: '押して話す', talking: '聞いています',
+    mic: on => `自分のマイク：${on ? 'オン' : 'オフ'}`, micBusy: 'マイクを準備中…', onOff: on => on ? 'オン' : 'オフ', ptt: '押している間だけ聞く', talk: '押して話す', talking: '聞いています',
     more: '言語・設定', less: 'たたむ',
-    pttNote: key => `「押して話す」${key ? 'か V キー' : ''}を押している間だけ、声を聞き取ります（Teams でミュートしていても聞き取ります）。${key ? 'キーは、この画面か小窓を選んでいるときだけ使えます。' : ''}`, me: '自分', micAs: '自分が話す言語', sMic: x => `マイク：${x}`,
+    pttNote: key => `「押して話す」${key ? 'か V キー' : ''}を押している間だけ、声を聞き取ります（Teams でミュートしていても聞き取ります）。${key ? 'キーは、この画面か小窓を選んでいるときだけ使えます。' : ''}`, me: '自分', them: '相手', micAs: '自分が話す言語', sMic: x => `マイク：${x}`,
     micNote: 'Teams でミュートしていても、話した声を聞き取ります。要らないときはオフにしてください。',
     micNext: '翻訳の準備ができました。音声認識のデータを取るため、マイクのボタンをもう一度押してください。', micAgain: '自分の言語のデータが必要なため、マイクをオフにしました。マイクのボタンをもう一度押してください。',
     micDenied: 'マイクが許可されていません。アドレスバーのアイコンと、Windows のプライバシー設定で許可してから、もう一度押してください。', micNone: 'マイクが見つかりません。', micLost: 'マイクの接続が切れたため、オフにしました。',
@@ -340,7 +355,7 @@ function t(k, ...a) { const v = TX[ui][k]; return typeof v === 'function' ? v(..
 /* ---------- 表示 ---------- */
 const views = [{root: $('log'), els: [], live: null}];
 const store = {get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }};
-let fs = Number(store.get('fs', 20)) || 20;
+let fs = 20; // 記憶した設定は、起動の最後に loadSettings() で読む
 
 // 文言はキーで持ち、画面の言語を切り替えたら出し直す。例: setMsg('noSr', L(src))、setMsg() で消す
 let msg = [], st = [];
@@ -366,12 +381,16 @@ let ended = false; // 一度始めた翻訳が止まっている
 function showHold() { // 一時停止・再開のボタンと、小窓の「一時停止中」
   $('hold').hidden = mode !== 'run' && mode !== 'pause';
   $('hold').textContent = t(mode === 'pause' ? 'resume' : 'hold');
-  const c = pipWin?.document.querySelector('.ctl');
+  const c = pip;
   if (!c) return;
-  const [b, badge, mb, tk] = c.children, on = mode === 'pause';
+  const b = c.hold, badge = c.badge, on = mode === 'pause';
   b.hidden = $('hold').hidden; b.classList.toggle('on', on); b.ariaLabel = $('hold').textContent; b.title = b.ariaLabel + (keysOn ? ' (P)' : '');
+  pipWin.document.body.classList.toggle('held', on);
   const end = ended && !session; // 本体を見ていなくても、止まったことに気づけるように
-  mb.hidden = !me || ptt; mb.textContent = t('micBadge'); showTalk(tk);
+  c.mic.ariaLabel = $('mic').ariaLabel; c.mic.ariaPressed = micOn; c.mic.disabled = micBusy; c.mic.title = c.mic.ariaLabel + (keysOn && micOk ? ' (M)' : ''); showTalk(c.talk);
+  for (const k of ['only', 'slim']) { c[k].textContent = t(k); c[k].ariaPressed = $(k).ariaPressed; }
+  for (const k of ['minus', 'plus']) { c[k].ariaLabel = $(k).ariaLabel; c[k].title = c[k].ariaLabel; }
+  showTight();
   badge.hidden = !on && !end; badge.classList.toggle('end', end); badge.textContent = t(end ? 'badgeEnd' : 'badge');
 }
 // 処理状態：いつも下端に出す。決まった文言ではなく、実際の状態から決める
@@ -398,6 +417,7 @@ async function checkNet() {
   showLocal();
 }
 function lockLangs(on) { for (const id of ['src', 'dst', 'swap']) $(id).disabled = on; }
+function setNames(d) { for (const k of ['me', 'them']) d.documentElement.style.setProperty('--t-' + k, JSON.stringify(t(k))); }
 function setUi(k) {
   ui = k;
   document.documentElement.lang = k; document.title = t('title');
@@ -407,7 +427,7 @@ function setUi(k) {
   $('ui').textContent = t('other'); $('ui').lang = k === 'en' ? 'ja' : 'en';
   $('pip').textContent = t(pipWin ? 'pipClose' : 'pipOpen');
   if (pipWin) { pipWin.document.title = t('pipTitle'); pipWin.document.documentElement.lang = k; }
-  for (const d of [document, pipWin?.document]) d?.documentElement.style.setProperty('--me', JSON.stringify(t('me')));
+  for (const d of [document, pipWin?.document]) if (d) setNames(d);
   showMic(); showMini();
   $('go').textContent = TX[ui].go[mode]; showHold(); showSave(); showLocal(); $('ver').textContent = t('ver', VERSION);
   for (const o of $('theme').options) o.textContent = TX[ui].themes[o.value];
@@ -416,27 +436,38 @@ function setUi(k) {
 }
 function applyFs() {
   for (const d of [document, pipWin?.document]) d?.documentElement.style.setProperty('--fs', fs + 'px');
+  showTight();
 }
 // 訳文だけの表示：原文を隠す（保存するテキストには原文も入る）
-let only = store.get('only') === '1', slim = store.get('slim') === '1';
-const pipHeight = () => slim ? Math.round(fs * 1.5 * 2 + 12) : 220; // コンパクトモードでは、長い発言のために 2 行分をとる
+let only = false, slim = false;
+const pipHeight = () => slim ? Math.round(fs * 1.5 * (micOn ? 4 : 2) + 12) : 220; // コンパクトモードでは、長い発言のために 2 行分をとる。マイクがオンなら、自分の訳の分も
+let pip = null, freshId = 0; // pip: 小窓のボタン
+function showTight() { // コンパクトモードで、自分の訳を並べて出せる高さがあるか
+  const c = pipWin?.document.body.classList;
+  c?.toggle('mine', micOn); c?.toggle('tight', pipWin.innerHeight < fs * 1.5 * 3 + 12);
+}
+function freshen() { // 自分の訳が変わった：高さが足りなくても、読み上げる間は出しておく
+  pipWin?.document.body.classList.add('fresh'); clearTimeout(freshId);
+  freshId = setTimeout(() => pipWin?.document.body.classList.remove('fresh'), 15000);
+}
 function fitPip() { // クリックの直後だけ変えられる。変えられなければ、手で合わせてもらう
   try { pipWin?.resizeTo(pipWin.outerWidth, pipWin.outerHeight - pipWin.innerHeight + pipHeight()); } catch (e) { console.warn(e); }
 }
 function applyOnly() {
   for (const d of [document, pipWin?.document]) d?.body.classList.toggle('only', only);
   pipWin?.document.body.classList.toggle('slim', slim);
-  $('only').setAttribute('aria-pressed', only); $('slim').setAttribute('aria-pressed', slim);
+  $('only').setAttribute('aria-pressed', only); $('slim').setAttribute('aria-pressed', slim); showHold();
 }
 function changeFs(d) { fs = Math.min(48, Math.max(12, fs + d)); store.set('fs', fs); applyFs(); render(); if (slim) fitPip(); }
 function makeRow(root, cls, before = null) {
   const d = root.ownerDocument, el = d.createElement('div'), o = {el};
   el.className = cls;
-  for (const k of ['time', 'ja', 'en']) { o[k] = d.createElement('div'); o[k].className = k; el.append(o[k]); }
+  const add = (k, to) => { o[k] = d.createElement('div'); o[k].className = k; to.append(o[k]); };
+  add('head', el); for (const k of ['who', 'time', 'dir']) add(k, o.head); add('ja', el); add('en', el);
   root.insertBefore(el, before);
   return o;
 }
-function setLang(o, [a, b]) { o.en.lang = a; o.ja.lang = b; } // 漢字の字形を言語に合わせる
+function setLang(o, [a, b]) { o.en.lang = a; o.ja.lang = b; o.dir.textContent = `${a} → ${b}`.toUpperCase(); } // 漢字の字形を言語に合わせる
 // 字幕がまだないとき：本体には使い方、小窓には 1 行だけ出す
 function fillEmpty(v) {
   if (v !== views[0]) { v.empty.textContent = t('empty'); return; }
@@ -465,7 +496,7 @@ function build(v, keep) { // v.els は rows[v.from] から後ろの字幕
     v.end = true; r.addEventListener('scroll', () => { v.end = atEnd(r); });
     v.watch = new d.defaultView.ResizeObserver(() => { if (v.end) r.scrollTop = r.scrollHeight; }); v.watch.observe(r);
   }
-  v.live = makeRow(r, 'row live'); v.mine = makeRow(r, 'row live me'); v.last = null;
+  v.live = makeRow(r, 'row live'); v.mine = makeRow(r, 'row live me'); v.last = v.mylast = null;
 }
 function showOlder(v) {
   const n = Math.min(KEEP, v.from), first = v.els[0].el, top = first.getBoundingClientRect().top;
@@ -491,9 +522,11 @@ function render() {
       o.ja.textContent = x.ja; o.en.textContent = x.en;
       o.el.classList.toggle('wait', !x.ja); // まだ訳がない
     }
-    let k = rows.length - 1; while (k >= v.from && rows[k].me) k--; // 相手の直前の発言を目立たせる
-    const last = v.els[k - v.from]?.el;
-    if (last !== v.last) { v.last?.classList.remove('last'); last?.classList.add('last'); v.last = last; }
+    for (const [cls, own] of [['last', false], ['mylast', true]]) { // 相手と自分の、それぞれ直前の発言を目立たせる
+      let k = rows.length - 1; while (k >= v.from && !!rows[k].me !== own) k--;
+      const x = v.els[k - v.from]?.el;
+      if (x !== v[cls]) { v[cls]?.classList.remove(cls); x?.classList.add(cls); v[cls] = x; }
+    }
     if (v.emptyUi !== ui) { v.emptyUi = ui; fillEmpty(v); v.older.textContent = t('older'); }
     v.empty.hidden = !!(rows.length || live.en || me?.live.en);
     v.older.hidden = !v.from || v !== views[0];
@@ -524,13 +557,13 @@ async function pump() {
         try { ja = await translate(x.tr, en); } catch (e) { fail = true; console.error(e); }
         if (x.en === en) { // 訳している間に続きがつながったら、この訳は使わない（つないだ文が、もう一度 queue に入っている）
           x.ja = fail ? (x.joined ? said(x) + ' ' : '') + t('rowFail') : ja; // つなぐ前の訳は消さない
-          x.fail = fail; x.done = true; changed.push(x);
+          x.fail = fail; x.done = true; changed.push(x); if (x.me) freshen();
         }
       } else {
         const cur = [live, me?.live].find(x => x?.en && x.en !== x.tried); // 相手の発言を優先する
         if (!cur) break;
         const en = cur.tried = cur.en;
-        try { const ja = await translate(cur.tr, en); if (cur.en) cur.ja = ja; } catch (e) { console.error(e); }
+        try { const ja = await translate(cur.tr, en); if (cur.en) { cur.ja = ja; if (cur.me) freshen(); } } catch (e) { console.error(e); }
       }
       render();
     }
@@ -577,7 +610,7 @@ const REPLY = {
 // 同じ人の言い直しは、返事とみなさない
 const REDO = /^(?:(?:no|okay|ok|yes|sorry)[\s,.]+)+(?:wait|i mean|i meant|make that|rather|correction)\b|^(?:いや|いえ|すみません)[、\s]*(?:じゃなくて|ではなく|間違え|訂正)|^(?:non|pardon)[\s,.]+je (?:veux|voulais) dire/i;
 function isReply(en, lang) { const x = en.normalize('NFC').replaceAll('’', "'"); return !REDO.test(x) && !!REPLY[lang]?.test(x); }
-let joinOn = store.get('join') !== '0', noJoin = false; // noJoin: 一時停止をはさんだので、次はつながない
+let joinOn = true, noJoin = false; // noJoin: 一時停止をはさんだので、次はつながない
 function joinable(en, v) {
   const x = rows.slice(-4).findLast(x => x.langs === v.langs), start = v.at ?? performance.now(); // 間に自分（相手）の短い発言が入っても、つなげる
   if (!joinOn || noJoin && !v.me || !x || ends(x.en, x.langs[0], en)) return null; // langs は会議と言語ごとに別のもの
@@ -807,7 +840,7 @@ function watchLevel(s, stream) {
    会議とは別の音声認識で聞き取る。初めは必ずオフで、オンにしたことは保存しない。
    マイクを開くのは翻訳している間だけで、一時停止・停止・オフで閉じる。停止するとオフに戻る。マイクの失敗で、会議の字幕を止めない */
 let micOn = false, micBusy = false, micOk = false, me = null, lastMic = null, micRun = 0, clash = 0;
-let micAs = store.get('mic') === 'src' ? 'src' : 'dst'; // 自分が話す言語：翻訳先と同じ（dst）か、会議と同じ（src）
+let micAs = 'dst'; // 自分が話す言語：翻訳先と同じ（dst）か、会議と同じ（src）
 const micPair = () => micAs === 'src' ? [src, dst] : [dst, src];
 function showMic() {
   const name = micBusy ? t('micBusy') : t('mic', micOn);
@@ -821,7 +854,7 @@ function showMic() {
 /* 押している間だけ聞く：マイクは開いたまま、離している間は音を受け取らない（無音になる）。
    離したことに気づけないと聞き続けてしまうので、ボタンやキーを離したときのほか、押した画面が選ばれなくなったときも離したとみなす */
 const TAIL = 300, SETTLE = 1500; // 離した後、語尾が切れないように待つ時間と、言いかけを確定させるまでの時間
-let ptt = store.get('ptt') === '1', talking = null, tail = 0; // talking: 押している画面（本体か小窓）
+let ptt = false, talking = null, tail = 0; // talking: 押している画面（本体か小窓）
 function showTalk(b) {
   b.hidden = !me || !ptt; b.classList.toggle('on', !!talking); b.textContent = t(talking ? 'talking' : 'talk');
   b.title = keysOn ? t('keyTip', 'V') : '';
@@ -881,6 +914,7 @@ $('mic').onclick = async () => {
     micOn = true; clash = 0; setMsg(); showNote();
   } catch (e) { setMsg(...micErr(e)); }
   finally { micBusy = false; showMic(); }
+  if (micOn && slim) fitPip(); // 自分の訳の分だけ高くする
   if (micOn && session && !session.paused) micStart(session, stream); else shut(stream);
 };
 $('micAs').onchange = () => {
@@ -984,12 +1018,8 @@ function toggleHold() { if (session) (session.paused ? resume : pause)(session);
 $('hold').onclick = toggleHold;
 $('more').onclick = () => { full = !full; showMini(); };
 for (const id of ['src', 'dst']) for (const k in LANGS) $(id).add(new Option('', k));
-if (LANGS[store.get('src')] && LANGS[store.get('dst')] && store.get('src') !== store.get('dst')) { src = store.get('src'); dst = store.get('dst'); }
-$('src').value = src; $('dst').value = dst;
 $('src').onchange = $('dst').onchange = changeLang;
 $('swap').onclick = () => { $('src').value = dst; changeLang({target: $('src')}); };
-// 前の版が PC に残した用語を消す。起動時の書き込みは、これ以外にしない（Chrome が起動直後に保存データを空と返すことがあり、上書きで設定を失うため）
-if (store.get('terms') !== undefined) try { localStorage.removeItem('terms'); } catch {}
 $('plus').onclick = () => changeFs(2);
 $('minus').onclick = () => changeFs(-2);
 $('clear').onclick = () => {
@@ -1037,7 +1067,7 @@ $('slim').onclick = () => {
   const r = views.at(-1).root; r.scrollTop = r.scrollHeight;
 };
 /* ---------- 画面の色とキーボードショートカット ---------- */
-let theme = ['light', 'dark'].includes(store.get('theme')) ? store.get('theme') : 'auto', keysOn = store.get('keys') !== '0';
+let theme = 'auto', keysOn = true;
 function applyTheme() { // 色はすべて light-dark() なので、color-scheme を変えるだけでよい。小窓も同じ色にする
   for (const d of [document, pipWin?.document]) if (d) d.documentElement.style.colorScheme = theme === 'auto' ? '' : theme;
   $('theme').value = theme;
@@ -1083,7 +1113,6 @@ let byMouse = false;
 addEventListener('pointerdown', () => { byMouse = true; }, true);
 addEventListener('keydown', () => { byMouse = false; }, true);
 addEventListener('change', e => { if (byMouse && e.target.matches('select')) e.target.blur(); });
-$('joinBox').checked = joinOn;
 $('joinBox').onchange = () => { joinOn = $('joinBox').checked; store.set('join', joinOn ? '1' : '0'); };
 $('theme').onchange = () => { theme = $('theme').value; store.set('theme', theme); applyTheme(); };
 $('keys').onchange = () => { keysOn = $('keys').checked; store.set('keys', keysOn ? '1' : '0'); setUi(ui); };
@@ -1096,17 +1125,23 @@ async function openPip() {
   d.title = t('pipTitle'); d.documentElement.lang = ui; d.documentElement.translate = false; d.head.append(d.importNode($('css'), true));
   d.body.className = 'pip';
   const root = d.createElement('div'); root.className = 'log'; d.body.append(root);
-  const ctl = d.createElement('div'), hold = d.createElement('button'), badge = d.createElement('div');
-  ctl.className = 'ctl'; badge.className = 'badge'; badge.setAttribute('role', 'status'); const mb = d.createElement('div'); mb.className = 'badge mic';
-  const tk = d.createElement('button'); tk.className = 'talk'; holdable(tk, pipWin);
-  ctl.append(hold, badge, mb, tk); d.body.append(ctl);
-  hold.onclick = toggleHold; showHold();
+  const make = (tag, cls, to) => { const e = d.createElement(tag); e.className = cls; to.append(e); return e; };
+  const ctl = make('div', 'ctl', d.body), line = make('div', 'line', ctl), tools = make('div', 'tools', line);
+  const c = pip = {};
+  for (const k of ['minus', 'plus', 'only', 'slim']) { c[k] = make('button', k, tools); c[k].onclick = () => $(k).click(); }
+  c.minus.textContent = 'A−'; c.plus.textContent = 'A+';
+  c.hold = make('button', 'hold', tools); c.hold.onclick = toggleHold;
+  c.mic = make('button', 'mic', line); c.mic.append(d.importNode($('mic').querySelector('svg'), true));
+  c.mic.onclick = () => { if (!micOk) window.focus(); $('mic').click(); }; // 許可を求める画面や準備の案内は本体に出るので、初めは本体を前に出す
+  c.badge = make('div', 'badge', ctl); c.badge.setAttribute('role', 'status');
+  c.talk = make('button', 'talk', ctl); holdable(c.talk, pipWin);
+  pipWin.addEventListener('resize', showTight); showHold();
   const v = {root, els: [], live: null};
   pipWin.addEventListener('keydown', onKey);
-  d.documentElement.style.setProperty('--me', JSON.stringify(t('me')));
+  setNames(d);
   views.push(v); applyTheme(); applyFs(); applyOnly(); render(); root.scrollTop = root.scrollHeight;
   $('pip').textContent = t('pipClose');
-  pipWin.addEventListener('pagehide', () => { views.splice(views.indexOf(v), 1); pipWin = null; $('pip').textContent = t('pipOpen'); });
+  pipWin.addEventListener('pagehide', () => { views.splice(views.indexOf(v), 1); pipWin = pip = null; $('pip').textContent = t('pipOpen'); });
 }
 addEventListener('beforeunload', e => { if (session || rows.length) e.preventDefault(); });
 
@@ -1117,9 +1152,22 @@ $('only').onclick = () => {
   views.forEach((v, i) => { if (ends[i]) v.root.scrollTop = v.root.scrollHeight; }); // 最新を見ていたら、切り替えても最新のまま
 };
 holdable($('talk'), window);
-applyTheme(); applyFs(); applyOnly(); setUi(store.get('ui') === 'ja' ? 'ja' : 'en');
+function loadSettings() {
+  const on = (k, d) => store.get(k, d) === '1', a = store.get('src'), b = store.get('dst');
+  if (LANGS[a] && LANGS[b] && a !== b) { src = a; dst = b; }
+  $('src').value = src; $('dst').value = dst;
+  fs = Number(store.get('fs')) || 20; only = on('only'); slim = on('slim'); ptt = on('ptt');
+  joinOn = on('join', '1'); $('joinBox').checked = joinOn; keysOn = on('keys', '1');
+  micAs = store.get('mic') === 'src' ? 'src' : 'dst';
+  theme = ['light', 'dark'].includes(store.get('theme')) ? store.get('theme') : 'auto';
+  // 前の版が PC に残した用語を消す。起動時の書き込みは、これ以外にしない
+  if (store.get('terms') !== undefined) try { localStorage.removeItem('terms'); } catch {}
+  applyTheme(); applyFs(); applyOnly(); setUi(store.get('ui') === 'ja' ? 'ja' : 'en');
+}
 checkNet();
-recheck();
+// Chrome は、開いた直後に保存データを読むと、まれに空と返し、設定が初期状態に戻って見える。少し待ってから読む。それまで画面は出さない
+document.body.style.visibility = 'hidden';
+setTimeout(() => { try { loadSettings(); } finally { document.body.style.visibility = ''; } recheck(); }, 60);
 </script>
 </body>
 </html>
