@@ -1,6 +1,6 @@
 {
   "name": "meeting-live-translator",
-  "version": "2.0.0-ai.1",
+  "version": "2.0.0-ai.2",
   "private": true,
   "description": "Live translated captions for online meetings (single HTML file)",
   "scripts": { "test": "node tests/run.js" },

@@ -117,6 +117,19 @@ const cases = {
     await p.evaluate(() => T.recs[0].emit([['你好', true]])); await p.waitForFunction(() => document.querySelector('.ja').textContent === 'zh>ja:你好');
     assert.deepEqual(await p.evaluate(() => [document.querySelector('.en').lang, document.querySelector('.ja').lang]), ['zh', 'ja']);
   }],
+  'ドイツ語・スペイン語・韓国語': [{join: true}, async p => {
+    for (const [i, [k, code, a, b, name]] of [['de', 'de-DE', 'wir prüfen das, weil', 'es wichtig ist.', 'ドイツ語'], ['es', 'es-ES', 'necesitamos revisar el', 'documento.', 'スペイン語'], ['ko', 'ko-KR', '확인했지만', '문제가 있습니다', '韓国語']].entries()) {
+      await p.selectOption('#src', k); if (!i) { await p.waitForSelector('#go:enabled'); await p.click('#go'); }
+      await p.waitForFunction(c => T.recs.at(-1)?.track && T.recs.at(-1).lang === c, code); assert.match(await p.textContent('#st'), new RegExp(name + '→日本語'));
+      await p.evaluate(([a, b]) => { const r = T.recs.at(-1); r.emit([[a, true]]); r.emit([[a, true], [b, true]], 1); }, [a, b]);
+      await p.waitForFunction(x => rows.at(-1).ja === x, `${k}>ja:${a} ${b}`); assert.equal(await p.evaluate(() => rows.length), i + 1); assert.equal(await p.evaluate(() => [...document.querySelectorAll('.row:not(.live) .en')].at(-1).lang), k);
+    }
+    const kind = (lang, l) => p.evaluate(([lang, l]) => l.map(x => ends(x, lang) ? '終' : goesOn(x, lang) ? '続' : '?').join(''), [lang, l]);
+    assert.equal(await kind('de', ['das ist gut und', 'ich denke, dass', 'ich lade Sie ein', 'das ist fertig.', 'kommen Sie mit', 'nächsten Dienstag']), '続続?終??');
+    assert.equal(await kind('es', ['vamos a', 'creo que', '¿por qué', 'ya está.', 'solo una', 'el martes']), '続続?終??');
+    assert.equal(await kind('ko', ['확인하면', '문서를', '확인했습니다', '괜찮습니까', '확인해 주세요', '오늘 회의', '다음 화면', '다음 주 화요일']), '続続終終終???');
+    assert.deepEqual(await p.evaluate(() => [['Ja, genau.', 'de'], ['Jahr 2026', 'de'], ['Gut gemacht', 'de'], ['Sí, claro.', 'es'], ['No es posible', 'es'], ['네, 알겠습니다', 'ko'], ['네 개입니다', 'ko'], ['예산은', 'ko']].map(([x, l]) => isReply(x, l))), [true, false, false, true, false, true, false, false]);
+  }],
   async '消去で途中の発言も消える'(p) {
     p.on('dialog', d => d.accept());
     await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
