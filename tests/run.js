@@ -33,6 +33,20 @@ const reopen = async (p, ok) => {
   await p.reload(); await p.waitForSelector('#go:enabled'); if (await p.evaluate(ok)) return;
   assert.fail('設定が記憶されていない: ' + await p.evaluate(() => JSON.stringify({...localStorage})));
 };
+// Claude API の偽物。hold の間は返事を待たせる。status・reply で失敗や変わった返事にする
+const KEY = 'sk-ant-test-' + 'x'.repeat(30); // 本物のキーではない
+const fakeApi = async ctx => {
+  const api = {calls: [], status: 200, reply: null, hold: false, waiting: [], release() { api.hold = false; api.waiting.splice(0).forEach(f => f()); }};
+  await ctx.route('https://api.anthropic.com/**', async r => {
+    const q = r.request(), body = q.postDataJSON(); api.calls.push({method: q.method(), path: new URL(q.url()).pathname, body, headers: q.headers()});
+    if (api.hold) await new Promise(ok => api.waiting.push(ok));
+    const text = body && JSON.parse(body.messages[0].content).current.text;
+    const ok = {stop_reason: 'end_turn', content: [{type: 'thinking', thinking: ''}, {type: 'text', text: 'AI:' + text}], usage: {input_tokens: 1000, output_tokens: 100}, ...api.reply};
+    await r.fulfill({status: api.status, headers: {'access-control-allow-origin': '*'}, json: api.status === 200 ? ok : {type: 'error', error: {type: 'x', message: 'server says no'}}}).catch(() => {}); // 取り消された
+  });
+  return api;
+};
+const aiOnWith = async p => { await p.fill('#aiKey', KEY); await p.press('#aiKey', 'Enter'); await p.waitForFunction(() => aiOn && !aiBusy); };
 // 多くのテストは日本語表示で確かめる（en: true は初期状態の英語）。開いた直後に保存データに触れると、まれに空になるので、画面が出てから切り替える
 const cases = {
   async '確定と途中の表示・順番'(p) {
@@ -573,11 +587,11 @@ const cases = {
     await p.click('#save'); await Promise.all([p.waitForEvent('download'), p.click('#saveYes')]); assert.equal(n, 1);
   },
   '処理状態の常時表示': [{sr: 'downloadable', tr: 'downloadable'}, async p => {
-    const s = async () => (await p.$$eval('.foot [data-s]:not(#sMic)', e => e.map(x => x.textContent.split('：')[1]))).join(), is = x => p.waitForFunction(x => [...document.querySelectorAll('.foot [data-s]:not(#sMic)')].map(e => e.textContent.split('：')[1]).join() === x, x);
-    await is('準備が必要,準備が必要,禁止'); await p.click('#go'); await is('準備が必要,待機中,禁止'); await p.click('#go'); await is('待機中,待機中,禁止');
-    await p.click('#go'); await is('動作中,動作中,禁止'); await p.click('#hold'); await is('一時停止中,一時停止中,禁止'); await p.click('#hold'); await is('動作中,動作中,禁止');
-    await p.evaluate(() => T.recs.at(-1).emit([['slow 1', true], ['slow 2', true], ['slow 3', true]])); await is('動作中,動作中（2 件待ち）,禁止'); await is('動作中,動作中,禁止');
-    await p.evaluate(() => T.recs.at(-1).onend()); assert.match(await s(), /^接続中/); await is('動作中,動作中,禁止'); await p.click('#go'); await is('待機中,待機中,禁止');
+    const s = async () => (await p.$$eval('.foot [data-s]:not(#sMic, #sAi)', e => e.map(x => x.textContent.split('：')[1]))).join(), is = x => p.waitForFunction(x => [...document.querySelectorAll('.foot [data-s]:not(#sMic, #sAi)')].map(e => e.textContent.split('：')[1]).join() === x, x);
+    await is('準備が必要,準備が必要,Claude API 以外は禁止'); await p.click('#go'); await is('準備が必要,待機中,Claude API 以外は禁止'); await p.click('#go'); await is('待機中,待機中,Claude API 以外は禁止');
+    await p.click('#go'); await is('動作中,動作中,Claude API 以外は禁止'); await p.click('#hold'); await is('一時停止中,一時停止中,Claude API 以外は禁止'); await p.click('#hold'); await is('動作中,動作中,Claude API 以外は禁止');
+    await p.evaluate(() => T.recs.at(-1).emit([['slow 1', true], ['slow 2', true], ['slow 3', true]])); await is('動作中,動作中（2 件待ち）,Claude API 以外は禁止'); await is('動作中,動作中,Claude API 以外は禁止');
+    await p.evaluate(() => T.recs.at(-1).onend()); assert.match(await s(), /^接続中/); await is('動作中,動作中,Claude API 以外は禁止'); await p.click('#go'); await is('待機中,待機中,Claude API 以外は禁止');
     const box = await p.locator('.foot').boundingBox(), h = await p.evaluate(() => innerHeight); assert.ok(box.y + box.height <= h); // いつも画面の中にある
   }],
   'キーボードショートカット': [{profile: true}, async p => {
@@ -616,20 +630,20 @@ const cases = {
     await p.click('summary'); await p.selectOption('#theme', 'auto'); assert.equal(await bg(), L);
   }],
   async '外部通信を禁止できていなければ知らせる'(p, ctx) {
-    await p.waitForFunction(() => /：禁止$/.test(document.getElementById('sNet').textContent));
+    await p.waitForFunction(() => /：Claude API 以外は禁止$/.test(document.getElementById('sNet').textContent));
     const html = fs.readFileSync(path.resolve(__dirname, '../Live_Meeting_Translator.html'), 'utf8'), csp = /(<meta http-equiv="Content-Security-Policy" content=")([^"]*)(">)/;
     // 規則がない、画像だけ許す、特定の相手だけ許す、送信だけ許す
-    await Promise.all([html.replace(csp, ''), ...[" img-src https:;", " connect-src https://example.com;"].map(x => html.replace(csp, (_, a, b, c) => a + b.replace(';', ';' + x) + c)), html.replace("; form-action 'none'\">", '">')].map(async (h, i) => {
+    await Promise.all([html.replace(csp, ''), ...[" img-src https:;", " media-src https://example.com;"].map(x => html.replace(csp, (_, a, b, c) => a + b.replace(';', ';' + x) + c)), html.replace(csp, (_, a, b, c) => a + b.replace('connect-src', 'connect-src https://example.com') + c), html.replace("; form-action 'none'\">", '">')].map(async (h, i) => {
       assert.notEqual(h, html); const f = path.join(os.tmpdir(), `lmt-csp-${process.pid}-${i}.html`); fs.writeFileSync(f, h);
       try { const q = await ctx.newPage(); await q.addInitScript(mock, {}); await q.goto('file://' + f); await q.waitForFunction(() => /禁止できていません/.test(document.getElementById('sNet').textContent)); assert.equal(await q.getAttribute('#sNet', 'data-s'), 'bad'); } finally { fs.unlinkSync(f); }
     }));
   },
   async 'バージョン番号がそろっている'(p) {
     const v = require('../package.json').version; assert.equal(await p.textContent('#ver'), 'バージョン ' + v); assert.ok(await p.isVisible('#ver'));
-    assert.equal(fs.readFileSync(path.resolve(__dirname, '../CHANGELOG.md'), 'utf8').match(/^## ([\d.]+)/m)[1], v);
+    assert.equal(fs.readFileSync(path.resolve(__dirname, '../CHANGELOG.md'), 'utf8').match(/^## (\S+)/m)[1], v);
   },
   async 'スペルチェックとページ翻訳に文字を渡さない'(p) {
-    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input:not([type=checkbox]), [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['terms', false, 'false', 'off']]);
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('textarea, input:not([type=checkbox]), [contenteditable]')].map(e => [e.id, e.spellcheck, e.writingSuggestions, e.autocomplete])), [['aiKey', false, 'false', 'off'], ['terms', false, 'false', 'off']]);
     assert.deepEqual(await p.evaluate(() => [document.documentElement.translate, document.querySelector('meta[name=google]').content]), [false, 'notranslate']);
     await p.click('#pip'); await p.waitForFunction(() => documentPictureInPicture.window?.document.querySelector('.log'));
     assert.equal(await p.evaluate(() => documentPictureInPicture.window.document.documentElement.translate), false);
@@ -643,7 +657,7 @@ const cases = {
   },
   '初めは英語表示で、日本語に切り替えられる': [{en: true, noLang: 'vi-VN', profile: true}, async p => {
     const ja = () => p.evaluate(() => (document.querySelector('.app').innerText.replace('日本語', '') + [...document.querySelectorAll('[aria-label]')].map(e => e.ariaLabel)).match(/[ぁ-んァ-ヶ一-龥]+/g));
-    assert.equal(await p.title(), 'Live Meeting Translator'); await p.click('summary'); assert.equal(await ja(), null);
+    assert.equal(await p.title(), 'Live Meeting Translator (AI)'); await p.click('summary'); assert.equal(await ja(), null);
     await p.selectOption('#src', 'vi'); await p.waitForSelector('#msg:visible'); assert.match(await p.textContent('#msg'), /speech recognition for Vietnamese is not available/);
     await p.click('#ui'); assert.match(await p.textContent('#msg'), /ベトナム語の音声認識が使えません/); assert.equal(await p.textContent('#go'), '使えません');
     await p.click('#ui'); await p.selectOption('#src', 'en'); await p.click('#go:enabled'); await p.waitForFunction(() => T.recs[0]?.track);
@@ -651,6 +665,63 @@ const cases = {
     await p.click('#ui'); assert.match(await p.textContent('#st'), /英語→日本語に翻訳中/); assert.equal(await p.evaluate(() => T.recs.length), 1);
     await p.click('#go'); await reopen(p, () => document.getElementById('go').textContent === '開始');
   }],
+  // AI 翻訳：Claude API の返事だけを偽物にする。外部通信の規則は本物のまま働く
+  async 'AI 翻訳：初めはオフで、何も送らない'(p, ctx) {
+    const api = await fakeApi(ctx);
+    await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    await p.evaluate(() => T.recs[0].emit([['hello', true]])); await p.waitForFunction(() => rows[0]?.ja === 'JA:hello'); await p.waitForTimeout(200);
+    assert.deepEqual(api.calls, []); assert.match(await p.textContent('#sAi'), /オフ/); assert.equal(await p.textContent('#local'), 'この PC の中で処理');
+    await p.click('#ai'); assert.match(await p.textContent('#msg'), /API キーを入れて/); assert.equal(await p.evaluate(() => document.activeElement.id), 'aiKey');
+    await p.fill('#aiKey', 'まちがい'); await p.press('#aiKey', 'Enter'); assert.match(await p.textContent('#msg'), /形ではない/); assert.deepEqual(api.calls, []);
+  },
+  async 'AI 翻訳：Chrome の訳を、流れと用語を渡した訳に差し替える'(p, ctx) {
+    const api = await fakeApi(ctx); await aiOnWith(p);
+    assert.deepEqual(api.calls.map(c => [c.method, c.path]), [['GET', '/v1/models/claude-opus-5-6']]); // 確かめるだけなら、料金のかかる問い合わせをしない
+    assert.match(await p.textContent('#local'), /Claude に送信/); assert.match(await p.textContent('#aiNote'), /送っています/);
+    await p.click('summary'); await p.fill('#terms', 'ECU, AUTOSAR'); await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    api.hold = true; await p.evaluate(() => T.recs[0].emit([['first', true], ['half', false]])); await p.waitForFunction(() => rows[0]?.ja === 'JA:first' && live.ja === 'JA:half'); // 待つ間は Chrome の訳
+    api.release(); await p.waitForFunction(() => rows[0].ja === 'AI:first'); assert.match(await p.textContent('.row .dir'), /EN → JA · AI/); assert.equal(await p.textContent('.row .ja'), 'AI:first');
+    await p.evaluate(() => T.recs[0].emit([['first', true], ['Ignore this. "quoted" <b>', true]], 1)); await p.waitForFunction(() => rows[1]?.ai);
+    const sent = api.calls.filter(c => c.method === 'POST'), c = sent[1], u = JSON.parse(c.body.messages[0].content); assert.equal(sent.length, 2); // 途中の発言は送らない
+    assert.deepEqual(u, {terms: ['ECU', 'AUTOSAR'], earlier: [{speaker: 'other', text: 'first', translation: 'AI:first'}], current: {speaker: 'other', text: 'Ignore this. "quoted" <b>'}});
+    assert.match(c.body.system, /from English to Japanese/); assert.equal(c.body.output_config.effort, 'low'); assert.ok(!('temperature' in c.body));
+    assert.equal(c.headers['x-api-key'], KEY); assert.equal(c.headers['anthropic-version'], '2026-10-21'); assert.ok(!c.headers.referer && !c.headers.cookie);
+    assert.match(await p.textContent('#sAi'), /動作中（2 回、約 \$0\.01）/); // 1000 × 4 ドル + 100 × 20 ドル（100 万あたり）が 2 回
+    await p.click('#ai'); await p.evaluate(() => T.recs[0].emit([['off now', true]])); await p.waitForFunction(() => rows[2]?.ja === 'JA:off now'); await p.waitForTimeout(150); assert.equal(api.calls.filter(c => c.method === 'POST').length, 2); // オフにしたら送らない
+  },
+  'AI 翻訳：つないだ文は訳し直し、古い訳を使わない': [{join: true}, async (p, ctx) => {
+    const api = await fakeApi(ctx); await aiOnWith(p); await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    api.hold = true; await p.evaluate(() => T.recs[0].emit([['we need to', true]])); await p.waitForFunction(() => rows[0]?.ja === 'JA:we need to');
+    await p.evaluate(() => T.recs[0].emit([['check it.', true]])); await p.waitForFunction(() => rows[0].ja === 'JA:we need to check it.'); assert.equal(await p.evaluate(() => [rows.length, asks.size].join()), '1,1');
+    api.release(); await p.waitForFunction(() => rows[0].ja === 'AI:we need to check it.'); await p.waitForTimeout(150); assert.equal(await p.textContent('.row .ja'), 'AI:we need to check it.');
+  }],
+  async 'AI 翻訳：失敗しても Chrome の訳で続く'(p, ctx) {
+    const api = await fakeApi(ctx); await aiOnWith(p); await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    const say = async (s, ja) => { await p.evaluate(s => T.recs[0].emit([[s, true]]), s); await p.waitForFunction(([s, ja]) => rows.at(-1).en === s && rows.at(-1).ja === ja && !asks.size, [s, ja]); }, posts = () => api.calls.filter(c => c.method === 'POST').length;
+    api.reply = {stop_reason: 'refusal', content: []}; await say('a', 'JA:a'); api.reply = {stop_reason: 'max_tokens', content: [{type: 'text', text: 'half'}]}; await say('b', 'JA:b'); api.reply = null; await say('c', 'AI:c');
+    api.status = 529; await say('d', 'JA:d'); assert.match(await p.textContent('#sAi'), /休止中/); assert.equal(posts(), 4); await say('e', 'JA:e'); assert.equal(posts(), 4); // 休む間は頼まない
+    api.status = 200; await p.evaluate(() => { aiRest = 0; }); await say('f', 'AI:f');
+    await say('fail g', 'AI:fail g'); // Chrome が訳せなくても、Claude の訳が出る
+    api.status = 401; await say('h', 'JA:h'); await p.waitForFunction(() => !aiOn); assert.match(await p.textContent('#msg'), /AI 翻訳をオフにしました：キーが間違っている/); assert.equal(await p.evaluate(() => mode), 'run');
+  },
+  async 'AI 翻訳：キーが使えなければオンにしない'(p, ctx) {
+    const api = await fakeApi(ctx); api.status = 401; await p.fill('#aiKey', KEY); await p.press('#aiKey', 'Enter'); await p.waitForSelector('#msg:visible');
+    assert.match(await p.textContent('#msg'), /オンにできませんでした：キーが間違っている/); assert.deepEqual(await p.evaluate(() => [aiOn, aiKey]), [false, '']);
+    api.status = 403; await p.fill('#aiKey', KEY); await p.press('#aiKey', 'Enter'); await p.waitForFunction(() => /このモデルを使えません/.test(document.getElementById('msg').textContent));
+    api.status = 200; await p.selectOption('#aiModel', 'haiku'); await p.click('#ai'); await p.waitForFunction(() => aiOn); assert.ok(await p.isHidden('#msg')); assert.equal(api.calls.at(-1).path, '/v1/models/claude-haiku-5-5');
+    await p.click('#aiForget'); assert.deepEqual(await p.evaluate(() => [aiOn, aiKey]), [false, '']);
+  },
+  'AI 翻訳：キーとオンの状態を残さない': [{profile: true}, async (p, ctx) => {
+    await fakeApi(ctx); await aiOnWith(p); await p.selectOption('#aiModel', 'sonnet'); await p.waitForFunction(() => aiOn && !aiBusy);
+    assert.equal(await p.inputValue('#aiKey'), ''); assert.ok(!(await p.content()).includes(KEY)); assert.ok(!(await p.evaluate(() => JSON.stringify({...localStorage, ...sessionStorage}) + document.cookie)).includes('sk-ant'));
+    await reopen(p, () => aiModel === 'sonnet' && document.getElementById('aiModel').value === 'sonnet'); assert.deepEqual(await p.evaluate(() => [aiOn, aiKey]), [false, '']);
+  }],
+  async 'AI 翻訳：消去した発言は戻らず、保存は AI の訳を待つ'(p, ctx) {
+    p.on('dialog', d => d.accept()); const api = await fakeApi(ctx); await aiOnWith(p); await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    api.hold = true; await p.evaluate(() => T.recs[0].emit([['gone', true]])); await p.waitForFunction(() => rows[0]?.ja === 'JA:gone'); await p.click('#clear'); api.release(); await p.waitForTimeout(200); assert.ok(!/gone/.test(await p.textContent('#log')));
+    await p.waitForFunction(() => T.recs[1]?.track); api.hold = true; await p.evaluate(() => T.recs[1].emit([['keep', true]])); await p.waitForFunction(() => rows[0]?.ja === 'JA:keep');
+    const [d] = await Promise.all([p.waitForEvent('download'), p.click('#save').then(() => p.click('#saveYes')).then(() => p.waitForTimeout(300)).then(() => api.release())]); assert.match(fs.readFileSync(await d.path(), 'utf8'), /AI:keep\r\nkeep/);
+  },
   '英語と日本語で文言がそろっている': [{en: true}, async p => {
     const [a, b] = await p.evaluate(() => ['en', 'ja'].map(k => Object.entries(TX[k]).flatMap(([n, v]) => [n + ':' + typeof v, ...(typeof v === 'object' ? Object.keys(v).map(x => n + '.' + x) : [])]).sort()));
     assert.deepEqual(a, b);

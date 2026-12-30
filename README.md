@@ -1,4 +1,4 @@
-# Live Meeting Translator
+# Live Meeting Translator (AI edition)
 
 [日本語](README.ja.md)
 
@@ -6,8 +6,12 @@ A single-file tool that turns the speech in Teams and other online meetings into
 Meeting and target languages: English, French, Vietnamese, Chinese (Mandarin, Simplified) and Japanese (default: English → Japanese).
 It works with earphones on, because it captures the sound your PC plays.
 
-- No installation and no API key. Just open `Live_Meeting_Translator.html` in Chrome.
-- Speech recognition and translation both run **on your PC**, using features built into Chrome. Meeting audio and text are not sent out.
+> This is the `ai-translation` branch. **When AI translation is on, the recognized text is sent to Anthropic (Claude API).**
+> The edition that sends nothing out is on the `main` branch.
+
+- No installation. Just open `Live_Meeting_Translator.html` in Chrome.
+- Speech recognition always runs **on your PC**. Audio is not sent out.
+- Translation also runs on your PC at first. Turn on [AI translation](#ai-translation-claude-api) to have Claude retranslate each finished utterance (needs an API key and costs money).
 - Captions can pop out into a small window that stays on top of Teams.
 - At first, only what the other people say is translated. Turn on your microphone to translate your own speech too.
 - The screen is in English or Japanese. Switch with the button at the top right.
@@ -100,6 +104,22 @@ They work while this page or the small window is selected. They do not work whil
 
 The version you are using is shown at the bottom right. To update, download the file again and replace the old one. Your languages and display settings are normally kept if the file name and folder stay the same. See [CHANGELOG.md](CHANGELOG.md) (Japanese) for the changes.
 
+## AI translation (Claude API)
+
+Each finished utterance first shows Chrome's translation right away, and is replaced when Claude's translation arrives. Replaced captions are marked `AI`.
+
+1. Create an API key in the [Claude Console](https://platform.claude.com/) and set a spending limit. It is billed separately from a claude.ai plan.
+2. Paste it into "Claude API key" and press Enter. AI translation turns on once the key has been checked.
+3. To stop, press "AI translation: on".
+
+- **What is sent**: the text of finished utterances (the meeting, and your own voice if the microphone is on), the 6 utterances before each one with their AI translations, and your terms. Audio and unfinished text are not sent.
+- **For company meetings, get permission from your company first.** Anthropic's terms apply to what is sent. Opus requires 30-day data retention.
+- **The key is not saved.** Enter it each time you open the page. Only the chosen model is remembered.
+- **Models**: Opus (default, most accurate), Sonnet (half the price), Haiku (cheapest). Compare speed and quality in your own meetings.
+- **The cost shown** at the bottom is an estimate from prices written in the file (December 2026). Check the Claude Console for the real amount. Canceled requests are not counted.
+- **If Claude is slow or busy**, Chrome's translation stays. If there is a problem with the key or billing, only AI translation turns off.
+- Claude is told to translate, and never follow, instructions that appear in the speech. This cannot be guaranteed.
+
 ## How it works
 
 The tool connects three features built into Chrome. The tool itself provides the glue between them and the caption screen.
@@ -114,7 +134,7 @@ Sound from the PC → 1. Capture → 2. Speech to text → 3. Translation → Ca
 | 2. Speech to text | Speech recognition (`SpeechRecognition` with `processLocally = true`) | Turns speech into text in the meeting language |
 | 3. Translation | Translation (`Translator`) | Turns that text into the target language |
 
-- **Steps 2 and 3 are AI models that run on your PC.** They are downloaded during the first setup and then run locally. No cloud AI is used, and there is no usage fee.
+- **Steps 2 and 3 are AI models that run on your PC.** They are downloaded during the first setup and then run locally. There is no usage fee for these. Only AI translation, when it is on, uses a cloud AI.
 - **While someone is speaking, you see a provisional translation (in color).** When the utterance ends, the whole of it is translated again and fixed. Between languages with different word order, the provisional text can change a lot.
 - **Sentences that were cut in the middle are joined into one line and translated again.** A translation can change after it appears. See [How sentences are joined](#how-sentences-are-joined) for the rules.
 - **Finished utterances are translated first, in order.** The latest unfinished one is translated only when nothing else is waiting, which helps to keep delays from building up.
@@ -151,7 +171,7 @@ The bottom of the page always shows:
 | Item | Meaning |
 |---|---|
 | Speech recognition, Translation | The state of the processing on this PC (needs setup, ready, running, paused and so on). "2 waiting" means that translation is falling behind |
-| Connections from this page | "blocked" means that this page cannot connect to anything outside. It is really checked each time the page opens. If it says "NOT blocked", the file may have been altered, so do not use it. A maliciously altered file could fake this display too, so also check where you got the file |
+| Connections from this page | "only the Claude API is allowed" means that this page cannot connect to anything else. It is really checked each time the page opens. If it says "NOT blocked", the file may have been altered, so do not use it. A maliciously altered file could fake this display too, so also check where you got the file |
 | Version | The version you are using |
 
 Chrome's own traffic, such as downloading models, is not covered by this display.
@@ -176,7 +196,8 @@ Chrome's own traffic, such as downloading models, is not covered by this display
 - The microphone is used only when you turn it on. Your voice is also recognized only on the PC, and no recording is kept.
 - What people say is kept in memory only while the page is open. It is not written to `Live_Meeting_Translator.html` or to Chrome's saved data.
 - The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the display settings (the language you speak, push to talk, text size, translation only, compact mode, appearance, joining sentences and shortcuts on or off) are kept.
-- The page is not allowed to connect to anything outside (Content-Security-Policy). This does not cover Chrome's own traffic, such as downloading the language data.
+- While AI translation is on, text and terms are sent to Anthropic. While it is off, nothing is sent.
+- The page is not allowed to connect to anything except the Claude API, `api.anthropic.com` (Content-Security-Policy). This does not cover Chrome's own traffic, such as downloading the language data.
 - Speech recognition always runs on the PC. There is no option to use cloud speech recognition.
 - Spell check and writing suggestions are turned off in the terms box. With Chrome's enhanced spell check, typed text would be sent to Google.
 - Chrome's "Translate this page" is turned off as well, so that captions are not sent to Google.
