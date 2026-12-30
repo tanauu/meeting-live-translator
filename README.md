@@ -3,7 +3,7 @@
 [日本語](README.ja.md)
 
 A single-file tool that turns the speech in Teams and other online meetings into live captions in another language.
-Meeting and target languages: English, French, Vietnamese, Chinese (Mandarin, Simplified) and Japanese (default: English → Japanese).
+Meeting and target languages: English, German, Spanish, French, Vietnamese, Chinese (Mandarin, Simplified), Korean and Japanese (default: English → Japanese).
 It works with earphones on, because it captures the sound your PC plays.
 
 - No installation and no API key. Just open `Live_Meeting_Translator.html` in Chrome.
@@ -127,7 +127,7 @@ Speech recognition can end an utterance at a short pause, and translating the pi
 
 | How the last utterance ended | Examples | Joined if more speech follows within |
 |---|---|---|
-| The sentence is over | `.` `?` `。`, Japanese です / ます, Vietnamese "ạ" / "nhé" | Never joined |
+| The sentence is over | `.` `?` `。`, Japanese です / ます, Vietnamese "ạ" / "nhé", Korean 니다 / 세요 | Never joined |
 | More is coming | A comma or colon, "and", "the", French "de", Vietnamese "của", Japanese が / ので, English abbreviations ("Dr.", or "Fig." before a number) | 3 seconds |
 | Neither | "next Tuesday" | 2 seconds (0.8 seconds if no punctuation has appeared yet) |
 

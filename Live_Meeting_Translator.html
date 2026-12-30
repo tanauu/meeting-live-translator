@@ -15,6 +15,7 @@
 body{margin:0;background:var(--bg);color:var(--fg);font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;line-height:1.5}
 :lang(ja){font-family:"Yu Gothic UI","Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
 :lang(zh){font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans SC",system-ui,sans-serif}
+:lang(ko){font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
 .app{height:100vh;display:flex;flex-direction:column;max-width:1040px;margin:auto;padding:14px 20px 20px;gap:12px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 h1{font-size:17px;font-weight:650;margin:0 auto 0 0;display:flex;align-items:center;gap:10px}
@@ -244,9 +245,9 @@ body.slim.tight:not(.fresh) .row.me{display:none!important}
 </main>
 <script>
 'use strict';
-const VERSION = '1.10.1'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.11.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
-const LANGS = {en: ['en-US'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
+const LANGS = {en: ['en-US'], de: ['de-DE'], es: ['es-ES'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ko: ['ko-KR'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
 const pair = () => ({sourceLanguage: src, targetLanguage: dst});
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -269,7 +270,7 @@ const TX = {
     joinOpt: 'Join split sentences', theme: 'Appearance', themes: {auto: 'Same as the PC', light: 'Light', dark: 'Dark'}, keys: 'Keyboard shortcuts', keyBtn: 'Show shortcuts', close: 'Close', keyTip: k => `Shortcut: ${k}`,
     keyList: [['P', 'Pause / resume'], ['Shift + S', 'Start / stop'], ['W', 'Open / close the small window'], ['T', 'Translation only'], ['C', 'Compact mode'], ['M', 'My microphone on / off'], ['V', 'Talk while holding it (push to talk)'], ['+  −', 'Text size'], ['Ctrl + S', 'Save (asks first)'], ['?', 'Show this list']],
     keyNote: 'They work while this page or the small window is selected. They do not work while you are typing in Teams.\nIn the small window, you can use P, Shift + S (stop only), W, T, C, V, + and −, and M to turn the microphone off (or on again).',
-    title: 'Live Meeting Translator', other: '日本語', lang: {en: 'English', fr: 'French', vi: 'Vietnamese', zh: 'Chinese', ja: 'Japanese'},
+    title: 'Live Meeting Translator', other: '日本語', lang: {en: 'English', de: 'German', es: 'Spanish', fr: 'French', vi: 'Vietnamese', zh: 'Chinese', ko: 'Korean', ja: 'Japanese'},
     local: 'Processed on this PC', sSr: x => `Speech recognition: ${x}`, sTr: x => `Translation: ${x}`, sNet: x => `Connections from this page: ${x}`, ver: v => `Version ${v}`,
     state: {check: 'checking', setup: 'needs setup', dl: 'downloading', ready: 'ready', on: 'running', link: 'connecting', held: 'paused', na: 'not available', off: 'off', blocked: 'blocked', open: 'NOT blocked'}, waiting: n => `running (${n} waiting)`,
     askTitle: 'Save the captions?', askText: n => `${n} utterance(s), original and translation, will be saved as a text file in this PC's download folder.`,
@@ -313,7 +314,7 @@ const TX = {
     joinOpt: '途中で切れた文をつなぐ', theme: '画面の色', themes: {auto: 'PC の設定に合わせる', light: 'ライト', dark: 'ダーク'}, keys: 'キーボードショートカット', keyBtn: 'ショートカット一覧', close: '閉じる', keyTip: k => `ショートカット：${k}`,
     keyList: [['P', '一時停止・再開'], ['Shift + S', '開始・停止'], ['W', '小窓を出す・閉じる'], ['T', '訳文だけ'], ['C', 'コンパクトモード'], ['M', '自分のマイクのオン・オフ'], ['V', '押している間だけ話す（「押している間だけ聞く」のとき）'], ['+  −', '文字の大きさ'], ['Ctrl + S', '保存（確認が出る）'], ['?', 'この一覧を出す']],
     keyNote: 'このページか小窓を選んでいるときに使えます。Teams を操作している間は効きません。\n小窓では P、Shift + S（停止だけ）、W、T、C、V、+、−、M（一度オンにした後）が使えます。',
-    title: '会議リアルタイム翻訳', other: 'English', lang: {en: '英語', fr: 'フランス語', vi: 'ベトナム語', zh: '中国語', ja: '日本語'},
+    title: '会議リアルタイム翻訳', other: 'English', lang: {en: '英語', de: 'ドイツ語', es: 'スペイン語', fr: 'フランス語', vi: 'ベトナム語', zh: '中国語', ko: '韓国語', ja: '日本語'},
     local: 'この PC の中で処理', sSr: x => `音声認識：${x}`, sTr: x => `翻訳：${x}`, sNet: x => `ページの外部通信：${x}`, ver: v => `バージョン ${v}`,
     state: {check: '確認中', setup: '準備が必要', dl: 'ダウンロード中', ready: '待機中', on: '動作中', link: '接続中', held: '一時停止中', na: '使えません', off: 'オフ', blocked: '禁止', open: '禁止できていません'}, waiting: n => `動作中（${n} 件待ち）`,
     askTitle: '字幕を保存しますか？', askText: n => `${n} 件の発言（原文と訳文）を、テキストファイルとして、この PC のダウンロード先に保存します。`,
@@ -584,6 +585,10 @@ const FORMS = {
     end: /(です|ます|でした|ました|ません|でしょう|ましょう|ください|下さい)(か|よ|ね|よね|かね|よねえ|ねえ)?\s*$/},
   en: {more: lastWord("and or but because although whether if unless the a an of to for with from by at into than every my your our their its his i we they i'm it's that's there's we're they're you're i've we've um uh")},
   fr: {more: lastWord("et ou mais car que quand parce puisque lorsque le la les un une des de du au aux à dans avec pour par chez mon ma mes ton ta tes son sa ses notre votre nos vos leur leurs ce cette ces je on ne euh \\S*['’]")},
+  // ドイツ語の ein・an・mit・die・wir や、スペイン語の una・este、韓国語の 고・니까・의（회의 など）は、文末にも出るので入れない
+  de: {more: lastWord('und oder weil dass wenn ob sondern für von wegen ohne gegen zwischen im am zum zur vom beim ins des äh ähm')},
+  es: {more: lastWord('y e o pero porque que si cuando aunque como el la los las un unos unas de del a al en con por para sin desde hasta mi mis tu tus su sus')},
+  ko: {more: /(?:지만|려고|(?:하|되|이|라|다)면|(?:^|\s)(?:그리고|그래서|그런데|하지만)|때문에|(?:해|돼|어|아)서|에서|를)[\s,]*$/, end: /(?:니다|[습합입됩]니까|세요|네요|[이거]든요|지요|죠|[아어해에예]요)\s*$/},
   vi: {more: lastWord('và nhưng vì nếu thì là của để với hoặc những các mỗi khi bởi rằng nên đang sẽ đã ừm'), end: lastWord('ạ nhé nhỉ')},
 };
 const form = (en, lang, kind) => !!FORMS[lang]?.[kind]?.test(en.normalize('NFC').replaceAll('’', "'")); // ベトナム語の記号の付け方と、アポストロフィをそろえる
@@ -604,6 +609,9 @@ const REPLY = {
   en: new RegExp(String.raw`^(?:(?:yes|yeah|yep|yup|nope|i agree|i disagree|thank you|thanks)\b|(?:okay|ok)\b(?!\s+(?:to|with|for|if)\b)|(?:no|no problem|exactly|sorry|right|sure|correct|absolutely|agreed|got it|i see|of course|sounds good|that's right)${CUT}|(?:no|sorry)\s+(?:i|we|you|it|they|he|she|but|i'm|we're|it's|that's)\b)`, 'i'),
   ja: new RegExp(String.raw`^(?:はい|いいえ|いえいえ|いや(?![なだ])|なるほど|そうですね|(?:了解|承知)(?:です|しました|いたしました)|(?:わか|分か)りました|すみません|申し訳|ありがとう)`),
   fr: new RegExp(String.raw`^(?:(?:oui|merci)(?=\W|$)|(?:non|d'accord|exactement|tout à fait|désolée?|pardon|bien sûr)${CUT})`, 'i'),
+  de: new RegExp(String.raw`^(?:danke(?=\W|$)|(?:ja|nein|genau|okay|ok|stimmt|gut|klar|natürlich|richtig|entschuldigung|alles klar)${CUT})`, 'i'),
+  es: new RegExp(String.raw`^(?:gracias(?=\W|$)|(?:sí|no|claro|vale|exacto|de acuerdo|perfecto|entendido|correcto|perdón)${CUT})`, 'i'),
+  ko: new RegExp(String.raw`^(?:알겠습니다|감사합니다|죄송합니다|맞습니다|맞아요|그렇군요|(?:네|예|아니요|아니오)${CUT})`),
   vi: new RegExp(String.raw`^(?:(?:vâng|dạ)(?=\s|[,.!?]|$)|(?:không|đồng ý|đúng rồi|cảm ơn|xin lỗi|được rồi)${CUT})`, 'i'),
   zh: new RegExp(String.raw`^(?:好的|是的|没错|谢谢|(?:不|不是|对|好|明白|抱歉)${CUT})`),
 };
@@ -617,7 +625,7 @@ function joinable(en, v) {
   const more = goesOn(x.en, x.langs[0], en), reply = isReply(en, x.langs[0]);
   if (reply && !more) return null;
   if (start - x.at > (reply ? GAP_NO_MARK : more ? GAP_MORE : x.langs.mark ? GAP : GAP_NO_MARK)) return null;
-  return x.en.length + en.length <= (['zh', 'ja'].includes(x.langs[0]) ? 100 : 240) ? x : null; // 際限なく長くしない
+  return x.en.length + en.length <= (['zh', 'ja', 'ko'].includes(x.langs[0]) ? 100 : 240) ? x : null; // 際限なく長くしない
 }
 function commit(en, v = live) { // v: 話している途中の発言（相手は live、自分は me.live）
   en = en.trim();
