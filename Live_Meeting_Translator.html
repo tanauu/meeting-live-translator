@@ -262,7 +262,7 @@ body.slim.tight:not(.fresh) .row.me{display:none!important}
 </main>
 <script>
 'use strict';
-const VERSION = '2.0.0-ai.2'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '2.0.0-ai.3'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], de: ['de-DE'], es: ['es-ES'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ko: ['ko-KR'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -661,11 +661,12 @@ function commit(en, v = live) { // v: 話している途中の発言（相手は
   en = en.trim();
   if (!en) return;
   let x = joinable(en, v);
+  const send = aiOn && (v.at ?? performance.now()) >= aiSince; // オフの間に話し始めた発言は、後からオンにしても送らない
   if (x) {
     x.en = join(x.en, en); x.ja = join(said(x), v.ja, x.langs[1]) || '…';
-    x.joined = true; x.done = x.fail = false; changed.push(x);
+    x.send &&= send; x.joined = true; x.done = x.fail = false; changed.push(x);
   } else {
-    x = {t: new Date().toLocaleTimeString('ja-JP'), en, ja: v.ja || '…', tr: v.tr, langs: v.langs, me: v.me}; // 確定の訳ができるまで、途中の訳を出しておく
+    x = {t: new Date().toLocaleTimeString('ja-JP'), en, ja: v.ja || '…', tr: v.tr, langs: v.langs, me: v.me, send}; // 確定の訳ができるまで、途中の訳を出しておく
     rows.push(x);
   }
   if (hasMark(en, x.langs[0])) x.langs.mark = true; // この言語の認識は、句読点を付ける
@@ -692,7 +693,7 @@ const MODELS = {
   haiku: {id: 'claude-haiku-5-5', price: [0.1, 0.5], opt: {thinking: {type: 'disabled'}}},
 };
 const CONTEXT = 6, AI_MAX = 8; // 一緒に渡す前の発言の数と、同時に頼む数
-let aiOn = false, aiBusy = false, aiKey = '', aiModel = 'opus', aiCount = 0, aiCost = 0, aiFails = 0, aiRest = 0, aiRun = 0, aiLimit = 15000;
+let aiOn = false, aiBusy = false, aiKey = '', aiModel = 'opus', aiCount = 0, aiCost = 0, aiFails = 0, aiRest = 0, aiRun = 0, aiSince = 0, aiLimit = 15000;
 const asks = new Map(); // 頼んでいる発言 → 取り消すためのもの
 const resting = () => performance.now() < aiRest;
 const aiSystem = (from, to) => `You translate live meeting captions from ${from} to ${to}.
@@ -724,7 +725,7 @@ async function claude(path, key, body) { // 失敗は {kind, wait} を付けて�
 const aiWhy = e => TX[ui].aiErr[e.kind] ?? e.message;
 async function askAi(x) {
   asks.get(x)?.abort(); asks.delete(x); // 続きがつながったら、前に頼んだ分は要らない
-  if (!aiOn || resting() || asks.size >= AI_MAX) return;
+  if (!aiOn || !x.send || resting() || asks.size >= AI_MAX) return;
   const ac = new AbortController(), en = x.en, m = MODELS[aiModel], i = rows.lastIndexOf(x), name = k => TX.en.lang[k], who = x => x.me ? 'me' : 'other';
   asks.set(x, ac);
   try {
@@ -733,7 +734,7 @@ async function askAi(x) {
       system: aiSystem(name(x.langs[0]), name(x.langs[1])),
       messages: [{role: 'user', content: JSON.stringify({
         terms: termList(),
-        earlier: rows.slice(Math.max(0, i - CONTEXT), i).map(x => ({speaker: who(x), text: x.en, ...(x.ai && {translation: x.ja})})),
+        earlier: rows.slice(Math.max(0, i - CONTEXT), i).filter(x => x.send).map(x => ({speaker: who(x), text: x.en, ...(x.ai && {translation: x.ja})})),
         current: {speaker: who(x), text: en},
       })}],
     }});
@@ -759,7 +760,7 @@ function aiOff() { aiRun++; aiOn = aiBusy = false; aiRest = aiFails = 0; dropAsk
 async function aiStart() { // キーとモデルが使えるかを、料金のかからない問い合わせで確かめてからオンにする
   const run = ++aiRun;
   aiBusy = true; showAi();
-  try { await claude('models/' + MODELS[aiModel].id, aiKey); if (run === aiRun) { aiOn = true; if (/^ai/.test(msg[0])) setMsg(); } }
+  try { await claude('models/' + MODELS[aiModel].id, aiKey); if (run === aiRun) { aiOn = true; aiSince = performance.now(); if (/^ai/.test(msg[0])) setMsg(); } }
   catch (e) { if (run === aiRun) { if (e.kind === 'key') aiKey = ''; setMsg('aiFail', aiWhy(e)); } }
   finally { if (run === aiRun) { aiBusy = false; showAi(); } }
 }

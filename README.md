@@ -112,7 +112,7 @@ Each finished utterance first shows Chrome's translation right away, and is repl
 2. Paste it into "Claude API key" and press Enter. AI translation turns on once the key has been checked.
 3. To stop, press "AI translation: on".
 
-- **What is sent**: the text of finished utterances (the meeting, and your own voice if the microphone is on), the 6 utterances before each one with their AI translations, and your terms. Audio and unfinished text are not sent.
+- **What is sent**: the text of finished utterances (the meeting, and your own voice if the microphone is on), the 6 utterances before each one with their AI translations, and your terms. Audio and unfinished text are not sent. What was said while AI translation was off is not sent later either.
 - **For company meetings, get permission from your company first.** Anthropic's terms apply to what is sent. Opus requires 30-day data retention.
 - **The key is not saved.** Enter it each time you open the page. Only the chosen model is remembered.
 - **Models**: Opus (default, most accurate), Sonnet (half the price), Haiku (cheapest). Compare speed and quality in your own meetings.

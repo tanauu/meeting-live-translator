@@ -702,6 +702,14 @@ const cases = {
     assert.match(await p.textContent('#sAi'), /動作中（2 回、約 \$0\.01）/); // 1000 × 4 ドル + 100 × 20 ドル（100 万あたり）が 2 回
     await p.click('#ai'); await p.evaluate(() => T.recs[0].emit([['off now', true]])); await p.waitForFunction(() => rows[2]?.ja === 'JA:off now'); await p.waitForTimeout(150); assert.equal(api.calls.filter(c => c.method === 'POST').length, 2); // オフにしたら送らない
   },
+  'AI 翻訳：オフの間の発言は、後からも送らない': [{join: true}, async (p, ctx) => {
+    const api = await fakeApi(ctx), posts = () => api.calls.filter(c => c.method === 'POST').map(c => JSON.parse(c.body.messages[0].content)); await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
+    const say = l => p.evaluate(l => T.recs[0].emit(l), l), done = s => p.waitForFunction(s => rows.at(-1)?.en === s && rows.at(-1).done && !asks.size, s);
+    await say([['SECRET one.', true], ['SECRET two and', true]]); await aiOnWith(p); await say([['more.', true]]); await done('SECRET two and more.'); assert.deepEqual(posts(), []); // つないだ文
+    await say([['Open one.', true]]); await done('Open one.'); assert.deepEqual(posts().at(-1).earlier, []);
+    await p.click('#ai'); await say([['SECRET half', false]]); await p.click('#ai'); await p.waitForFunction(() => aiOn); await say([['SECRET half done.', true]]); await done('SECRET half done.'); // 言いかけ
+    await say([['Open two.', true]]); await done('Open two.'); assert.deepEqual(posts().map(x => x.current.text), ['Open one.', 'Open two.']); assert.deepEqual(posts()[1].earlier.map(x => x.text), ['Open one.']); assert.ok(!JSON.stringify(posts()).includes('SECRET'));
+  }],
   'AI 翻訳：つないだ文は訳し直し、古い訳を使わない': [{join: true}, async (p, ctx) => {
     const api = await fakeApi(ctx); await aiOnWith(p); await p.click('#go'); await p.waitForFunction(() => T.recs[0]?.track);
     api.hold = true; await p.evaluate(() => T.recs[0].emit([['we need to', true]])); await p.waitForFunction(() => rows[0]?.ja === 'JA:we need to');
