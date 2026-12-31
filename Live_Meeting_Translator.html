@@ -2,8 +2,8 @@
 <html lang="en" translate="no">
 <head>
 <meta charset="utf-8">
-<!-- このページからの外部通信をすべて禁止する（中に書いたスクリプトとスタイルだけを許す） -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<!-- このページからの外部通信をすべて禁止する（中に書いたスクリプトとスタイルだけを許す）。manifest-src は、アプリとして入れるための名前とアイコンの一覧を、置き場所と同じサイトから読むことだけを許す。img-src data: は、その一覧に埋め込んだアイコンのため（通信は起きない） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; manifest-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
 <!-- Chrome の「ページを翻訳」を止める。使うと、画面の字幕が Google に送られるため -->
 <meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -245,7 +245,7 @@ body.slim.tight:not(.fresh) .row.me{display:none!important}
 </main>
 <script>
 'use strict';
-const VERSION = '1.11.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
+const VERSION = '1.12.0'; // 変えるたびに上げ、package.json と CHANGELOG.md もそろえる
 const $ = id => document.getElementById(id);
 const LANGS = {en: ['en-US'], de: ['de-DE'], es: ['es-ES'], fr: ['fr-FR'], vi: ['vi-VN'], zh: ['zh-CN', 'cmn-Hans-CN'], ko: ['ko-KR'], ja: ['ja-JP']}; // 音声認識の言語（別名があれば順に試す）
 let src = 'en', dst = 'ja'; // 会議の言語、翻訳先
@@ -408,7 +408,9 @@ function showLocal() {
 }
 // 外部通信の禁止が効いているかを確かめる。通信の起きないアドレス（data:）をわざと読み、Chrome が止めたときに知らせてくる
 // 「いま効いている規則」が、決めた規則とまったく同じかを見る。画像だけ許すような、一部だけ緩めた規則も見つかる
-const POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+// Web に置いたときだけ、アプリとして入れられるようにする。PC のファイルとして開いたときは何も読まない
+if (location.protocol.startsWith('http')) document.head.append(Object.assign(document.createElement('link'), {rel: 'manifest', href: 'app/manifest.webmanifest'}));
+const POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; manifest-src 'self'; img-src data:; base-uri 'none'; form-action 'none'";
 async function checkNet() {
   const told = new Promise(ok => {
     document.addEventListener('securitypolicyviolation', e => { if (e.originalPolicy === POLICY && e.disposition === 'enforce') ok('blocked'); });

@@ -6,7 +6,7 @@ A single-file tool that turns the speech in Teams and other online meetings into
 Meeting and target languages: English, German, Spanish, French, Vietnamese, Chinese (Mandarin, Simplified), Korean and Japanese (default: English → Japanese).
 It works with earphones on, because it captures the sound your PC plays.
 
-- No installation and no API key. Just open `Live_Meeting_Translator.html` in Chrome.
+- No installation and no API key. Just open `Live_Meeting_Translator.html` in Chrome. You can also [install it as an app](#install-as-an-app).
 - Speech recognition and translation both run **on your PC**, using features built into Chrome. Meeting audio and text are not sent out.
 - Captions can pop out into a small window that stays on top of Teams.
 - At first, only what the other people say is translated. Turn on your microphone to translate your own speech too.
@@ -34,6 +34,19 @@ On a Mac, Chrome may not be able to capture the sound of the whole computer. Ope
 5. Press "Stop" when you finish. Everything is gone when you close the page, so press "Save" first if you need the text.
 
 Chrome says that you are sharing your screen, but only this page receives it. The other people in the meeting do not see it, and the video is not used.
+
+### Install as an app
+
+Instead of downloading the file, you can install the tool from its web page as a Chrome app. It then starts from the Start menu or the taskbar and opens in its own window.
+
+1. Open <https://tanauu.github.io/meeting-live-translator/> in Chrome.
+2. Press the install icon at the right end of the address bar (or the "⋮" menu → "Cast, save, and share" → "Install page as app").
+
+- **Meeting content is handled in the same way as with the file.** Only the tool itself and the app's name and icon are loaded from the web. Speech recognition and translation run on your PC.
+- You need a network connection to start it. A new version is loaded automatically the next time you open it.
+- Languages and display settings are kept separately from the file version, so choose them again the first time.
+- You still choose "Entire screen" each time you start. Installing does not remove this step.
+- To remove it, use "⋮" in the app's window.
 
 ### Buttons
 
@@ -98,7 +111,7 @@ They work while this page or the small window is selected. They do not work whil
 
 ### Updating
 
-The version you are using is shown at the bottom right. To update, download the file again and replace the old one. Your languages and display settings are normally kept if the file name and folder stay the same. See [CHANGELOG.md](CHANGELOG.md) (Japanese) for the changes.
+The version you are using is shown at the bottom right. The installed app updates itself the next time you open it. If you use the file, download the file again and replace the old one. Your languages and display settings are normally kept if the file name and folder stay the same. See [CHANGELOG.md](CHANGELOG.md) (Japanese) for the changes.
 
 ## How it works
 
@@ -176,7 +189,7 @@ Chrome's own traffic, such as downloading models, is not covered by this display
 - The microphone is used only when you turn it on. Your voice is also recognized only on the PC, and no recording is kept.
 - What people say is kept in memory only while the page is open. It is not written to `Live_Meeting_Translator.html` or to Chrome's saved data.
 - The terms under "Settings" are not saved either. Only the chosen languages (meeting, target, screen) and the display settings (the language you speak, push to talk, text size, translation only, compact mode, appearance, joining sentences and shortcuts on or off) are kept.
-- The page is not allowed to connect to anything outside (Content-Security-Policy). This does not cover Chrome's own traffic, such as downloading the language data.
+- The page is not allowed to connect to anything outside (Content-Security-Policy). The only exception is reading the app's name and icon from the same site, for installing it as an app (not read when you open the file). This does not cover Chrome's own traffic, such as downloading the language data.
 - Speech recognition always runs on the PC. There is no option to use cloud speech recognition.
 - Spell check and writing suggestions are turned off in the terms box. With Chrome's enhanced spell check, typed text would be sent to Google.
 - Chrome's "Translate this page" is turned off as well, so that captions are not sent to Google.

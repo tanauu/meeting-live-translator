@@ -637,6 +637,22 @@ const cases = {
       try { const q = await ctx.newPage(); await q.addInitScript(mock, {}); await q.goto('file://' + f); await q.waitForFunction(() => /禁止できていません/.test(document.getElementById('sNet').textContent)); assert.equal(await q.getAttribute('#sNet', 'data-s'), 'bad'); } finally { fs.unlinkSync(f); }
     }));
   },
+  async 'アプリとして入れられる'(p, ctx) {
+    assert.equal(await p.evaluate(() => !!document.querySelector('link[rel=manifest]')), false); // ファイルで開いたとき
+    const root = path.resolve(__dirname, '..'), hits = [], types = {'.html': 'text/html', '.webmanifest': 'application/manifest+json'};
+    const s = require('http').createServer((q, r) => { // GitHub Pages と同じく、下の階層に置く
+      hits.push(q.url); const f = {'/x/': 'index.html', '/x/Live_Meeting_Translator.html': 'Live_Meeting_Translator.html', '/x/app/manifest.webmanifest': 'app/manifest.webmanifest'}[q.url];
+      r.writeHead(f ? 200 : 404, {'content-type': types[path.extname(f || '')] || 'text/plain'}); r.end(f && fs.readFileSync(path.join(root, f)));
+    }); await new Promise(ok => s.listen(0, '127.0.0.1', ok));
+    try {
+      const base = `http://localhost:${s.address().port}/x/`, q = await ctx.newPage(); await q.addInitScript(mock, {}); await q.goto(base); await q.waitForURL(base + 'Live_Meeting_Translator.html');
+      await q.waitForFunction(() => /(禁止|blocked)$/.test(document.getElementById('sNet').textContent)); const d = await ctx.newCDPSession(q), m = await d.send('Page.getAppManifest');
+      assert.deepEqual(m.errors, []); assert.equal(m.manifest.startUrl, base + 'Live_Meeting_Translator.html'); assert.equal(m.manifest.scope, base);
+      assert.deepEqual((await d.send('Page.getInstallabilityErrors')).installabilityErrors.filter(e => e.errorId !== 'in-incognito'), []); // テストの窓はシークレット扱い
+      const n = hits.length; assert.deepEqual(await q.evaluate(async b => [await fetch(b + 'leak').then(() => 1, () => 0), await new Promise(ok => { const i = new Image(); i.onload = () => ok(1); i.onerror = () => ok(0); i.src = b + 'leak.png'; })], base), [0, 0]);
+      assert.equal(hits.length, n); assert.ok(!hits.some(u => u.includes('leak')));
+    } finally { s.close(); s.closeAllConnections(); }
+  },
   async 'バージョン番号がそろっている'(p) {
     const v = require('../package.json').version; assert.equal(await p.textContent('#ver'), 'バージョン ' + v); assert.ok(await p.isVisible('#ver'));
     assert.equal(fs.readFileSync(path.resolve(__dirname, '../CHANGELOG.md'), 'utf8').match(/^## ([\d.]+)/m)[1], v);
