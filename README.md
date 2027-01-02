@@ -117,18 +117,20 @@ The version you are using is shown at the bottom right. The installed app update
 
 The tool connects three features built into Chrome. The tool itself provides the glue between them and the caption screen.
 
-```
-Sound from the PC → 1. Capture → 2. Speech to text → 3. Translation → Captions
-```
+![Structure: meeting audio is turned into text, translated and shown as captions inside the PC. The internet is used only to download language data the first time](docs/structure-en.png)
 
-| Step | Chrome feature | What it does |
+The diagram shows the tool used as a file. If you [installed it as an app](#install-as-an-app), the tool itself is loaded from the web when it starts.
+
+| Step | What it uses | What it does |
 |---|---|---|
-| 1. Capture | Screen sharing (`getDisplayMedia`) | Receives the sound going to your earphones, inside the PC. The video is not used |
-| 2. Speech to text | Speech recognition (`SpeechRecognition` with `processLocally = true`) | Turns speech into text in the meeting language |
-| 3. Translation | Translation (`Translator`) | Turns that text into the target language |
+| 1. Capture sound | Chrome screen sharing (`getDisplayMedia`) | Receives the sound going to your earphones, inside the PC. The video is not used |
+| 2. Speech to text | Chrome speech recognition (`SpeechRecognition` with `processLocally = true`) | Turns speech into text in the meeting language |
+| 3. Join sentences | This tool's own code | Joins sentences that were cut in the middle |
+| 4. Translate | Chrome translation (`Translator`) | Turns that text into the target language |
+| 5. Show captions | This tool's own code | Shows them on the main screen and in the small window. Writes a text file only when you press "Save" |
 
-- **Steps 2 and 3 are AI models that run on your PC.** They are downloaded during the first setup and then run locally. No cloud AI is used, and there is no usage fee.
-- **While someone is speaking, you see a provisional translation (in color).** When the utterance ends, the whole of it is translated again and fixed. Between languages with different word order, the provisional text can change a lot.
+- **Steps 2 and 4 are AI models that run on your PC.** They are downloaded during the first setup and then run locally. No cloud AI is used, and there is no usage fee.
+- **While someone is speaking, you see a provisional translation (in color), without waiting for step 3.** When the utterance ends, the whole of it is translated again and fixed. Between languages with different word order, the provisional text can change a lot.
 - **Sentences that were cut in the middle are joined into one line and translated again.** A translation can change after it appears. See [How sentences are joined](#how-sentences-are-joined) for the rules.
 - **Finished utterances are translated first, in order.** The latest unfinished one is translated only when nothing else is waiting, which helps to keep delays from building up.
 - **If speech recognition stops, for example after silence, it reconnects by itself.** Unfinished speech is kept.
