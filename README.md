@@ -129,6 +129,8 @@ The diagram shows the tool used as a file. If you [installed it as an app](#inst
 | 4. Translate | Chrome translation (`Translator`) | Turns that text into the target language |
 | 5. Show captions | This tool's own code | Shows them on the main screen and in the small window. Writes a text file only when you press "Save" |
 
+For the overall block diagram, a breakdown of each step and the data that comes from Google, see [How it works in detail](docs/details.md).
+
 - **Steps 2 and 4 are AI models that run on your PC.** They are downloaded during the first setup and then run locally. No cloud AI is used, and there is no usage fee.
 - **While someone is speaking, you see a provisional translation (in color), without waiting for step 3.** When the utterance ends, the whole of it is translated again and fixed. Between languages with different word order, the provisional text can change a lot.
 - **Sentences that were cut in the middle are joined into one line and translated again.** A translation can change after it appears. See [How sentences are joined](#how-sentences-are-joined) for the rules.
@@ -147,7 +149,7 @@ Speech recognition can end an utterance at a short pause, and translating the pi
 | Neither | "next Tuesday" | 2 seconds (0.8 seconds if no punctuation has appeared yet) |
 
 - **Speech that starts with a reply** ("No, …", "Okay, …" and so on) often comes from another person. It is joined only if the last utterance shows that more is coming, and only within 0.8 seconds. Corrections such as "No, wait" do not count as replies.
-- Nothing is joined beyond 240 characters of original text (100 for Chinese and Japanese), or across a pause with the "Pause" button or a language switch.
+- Nothing is joined beyond 240 characters of original text (100 for Chinese, Japanese and Korean), or across a pause with the "Pause" button or a language switch.
 - For Chinese, only punctuation, pauses and reply words are used.
 - **The tool cannot tell speakers apart.** If words from different people are joined too often, turn off "Join split sentences" under "Settings".
 
